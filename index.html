@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#242526">
 <title>لمّتنا</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 *{box-sizing:border-box}
 :root{--bg:#18191a;--card:#242526;--text:#e4e6eb;--mute:#b0b3b8;--line:#3e4042;--accent:#2dd4bf}
@@ -59,6 +62,11 @@ button.name{width:auto;background:none;color:var(--text);padding:0;margin:0;text
 .bubble.mine{background:#0f5f57;margin-inline-start:auto}
 label{display:block;font-size:13px;margin-bottom:4px}
 #msg{color:#ff8a80;text-align:center;padding:0 12px}
+.item{display:flex;gap:12px;align-items:center;background:none;color:var(--text);font-weight:400;text-align:start;padding:12px 4px}
+.item.bad{color:#ff8a80}
+.cover-img{display:block;width:calc(100% + 24px);margin:-12px -12px 0;height:160px;object-fit:cover;background:#3a3b3c}
+.big .av{margin-top:-48px;border:4px solid var(--card);position:relative}
+.three{display:flex;gap:6px}.three input{min-width:0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -77,7 +85,21 @@ label{display:block;font-size:13px;margin-bottom:4px}
 
   <section id="app" hidden>
     
-    <div id="menu" class="card" hidden><button type="button" id="logout" class="alt">تسجيل الخروج</button><button type="button" id="refresh" class="alt">تحديث</button></div>
+    <div id="menu" class="card" hidden>
+      <h2>القائمة</h2>
+      <button type="button" id="m-edit" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6"/></svg>تعديل الملف الشخصي</button>
+      <button type="button" id="m-account" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>الإعدادات: الإيميل والهاتف وكلمة السر</button>
+      <button type="button" id="m-privacy" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4"/></svg>الخصوصية: المحظورين</button>
+      <button type="button" id="refresh" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>تحديث</button>
+      <button type="button" id="logout" class="item bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M15 8l4 4-4 4M9 12h10"/></svg>تسجيل الخروج</button>
+      <form id="account" hidden>
+        <label for="aemail">الإيميل</label><input id="aemail" type="email" dir="ltr">
+        <label for="aphone">رقم الهاتف (خاص، ما يشوفه أحد)</label><input id="aphone" type="tel" dir="ltr" placeholder="+9647xxxxxxxxx">
+        <label for="apass">كلمة سر جديدة (اتركها فارغة إذا ما تغيرها)</label><input id="apass" type="password" minlength="6" autocomplete="new-password" dir="ltr">
+        <button id="asave">حفظ</button>
+      </form>
+      <div id="blocked"></div>
+    </div>
     
     <input id="storyfile" type="file" accept="image/*" hidden>
     <form id="composer" class="card">
@@ -87,15 +109,19 @@ label{display:block;font-size:13px;margin-bottom:4px}
         <textarea id="content" rows="3" maxlength="1000" placeholder="اكتب منشورك" aria-label="نص المنشور"></textarea>
         <label for="photo">صورة أو فيديو ريلز (لحد 15 ميغا)</label>
         <input id="photo" type="file" accept="image/*,video/mp4,video/webm,video/quicktime">
+        <label>الموقع (اختياري)</label>
+        <div class="three"><input id="country" maxlength="30" placeholder="الدولة" aria-label="الدولة"><input id="province" maxlength="30" placeholder="المحافظة" aria-label="المحافظة"><input id="district" maxlength="30" placeholder="القضاء" aria-label="القضاء"></div>
         <button id="publish">نشر</button>
       </div>
     </form>
     <form id="profile" class="card" hidden>
       <label for="pname">الاسم</label><input id="pname" maxlength="40" required>
+      <label for="puser">اسم المستخدم (اختياري، بدون مسافات)</label><input id="puser" maxlength="50" dir="ltr">
       <label for="pbio">نبذة عنك</label><textarea id="pbio" rows="2" maxlength="160"></textarea>
       <label for="pavatar">صورة شخصية</label><input id="pavatar" type="file" accept="image/*">
+      <label for="pcover">صورة الغلاف</label><input id="pcover" type="file" accept="image/*">
       <button id="save">حفظ</button>
-      <div id="blocked"></div>
+      
     </form>
     <div id="stories"></div>
     <div id="page"></div>
@@ -219,6 +245,20 @@ async function block(id) {
   if (tab === 'chat') await setTab('chat'); else await loadPosts();
 }
 
+function editInPlace(node, value, max, save) {
+  const form = el('form');
+  const input = el('textarea'); input.value = value; input.maxLength = max; input.rows = 3; input.setAttribute('aria-label', 'تعديل');
+  const ok = el('button', '', 'حفظ التعديل');
+  const cancel = btn('إلغاء', 'alt', async () => form.replaceWith(node));
+  form.append(input, ok, cancel);
+  form.onsubmit = e => {
+    e.preventDefault();
+    busy(ok, async () => { await save(input.value.trim()); await loadPosts(); });
+  };
+  node.replaceWith(form);
+  input.focus();
+}
+
 const open = new Set();
 
 function postCard(p) {
@@ -231,7 +271,9 @@ function postCard(p) {
   dots.onclick = () => { more.hidden = !more.hidden; };
   head.append(dots);
   card.append(head, more);
-  if (p.content) card.append(el('p', 'text', p.content));
+  if (p.location) card.append(el('div', 'meta', 'الموقع: ' + p.location));
+  const body = el('p', 'text', p.content);
+  if (p.content) card.append(body);
   if (p.image_url) {
     const img = el('img', 'photo'); img.src = p.image_url; img.alt = 'صورة المنشور';
     card.append(img);
@@ -256,6 +298,13 @@ function postCard(p) {
     })
   );
   if (p.user_id === user.id) {
+    more.append(btn('تعديل', 'link', async () => {
+      if (!body.isConnected) head.after(body);
+      editInPlace(body, p.content, 1000, async text => {
+        if (!text && !p.image_url && !p.video_url) throw new Error('المنشور فارغ');
+        check(await db.from('posts').update({ content: text }).eq('id', p.id));
+      });
+    }));
     more.append(btn('حذف', 'link bad', async () => {
       if (!confirm('تحذف المنشور؟')) return;
       check(await db.from('posts').delete().eq('id', p.id));
@@ -272,8 +321,15 @@ function postCard(p) {
 
   for (const c of p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const item = el('div', 'comment');
-    item.append(btn(c.profiles ? c.profiles.name : 'مستخدم', 'name', () => openPage(c.user_id)), el('p', 'text', c.content));
+    const said = el('p', 'text', c.content);
+    item.append(btn(c.profiles ? c.profiles.name : 'مستخدم', 'name', () => openPage(c.user_id)), said);
     const actions = el('div', 'row');
+    if (c.user_id === user.id) {
+      actions.append(btn('تعديل', 'link', async () => editInPlace(said, c.content, 500, async text => {
+        if (!text) throw new Error('التعليق فارغ');
+        check(await db.from('comments').update({ content: text }).eq('id', c.id));
+      })));
+    }
     if (c.user_id === user.id || p.user_id === user.id) {
       actions.append(btn('حذف', 'link bad', async () => {
         if (!confirm('تحذف التعليق؟')) return;
@@ -311,11 +367,11 @@ function postCard(p) {
 }
 
 async function loadPosts() {
-  if (tab === 'chat' && !viewing) return;
+  if ((tab === 'chat' || tab === 'menu') && !viewing) return;
   const who = viewing;
   const at = tab;
   let query = db.from('posts')
-    .select('id,content,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
+    .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
   if (who) query = query.eq('user_id', who);
   else if (at === 'reels') query = query.not('video_url', 'is', null);
   const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
@@ -331,6 +387,8 @@ async function openPage(id) {
   if (!id) return setTab(tab);
   say('');
   stopChat();
+  if (tab === 'menu') tab = 'home';
+  $('menu').hidden = true;
   viewing = id;
   const page = $('page');
   const form = $('profile');
@@ -342,13 +400,18 @@ async function openPage(id) {
   $('stories').hidden = true;
   $('refresh').hidden = false;
   if (id) {
-    const who = check(await db.from('profiles').select('name,bio,avatar_url').eq('id', id).single());
+    const who = check(await db.from('profiles').select('name,bio,avatar_url,username,cover_url').eq('id', id).single());
     if (viewing !== id) return;
     const card = el('div', 'card big');
     let av;
     if (who.avatar_url) { av = el('img', 'av'); av.src = who.avatar_url; av.alt = ''; }
     else av = el('div', 'av', who.name.charAt(0));
-    card.append(av, el('h2', '', who.name), el('p', 'text', who.bio || ''));
+    let cover;
+    if (who.cover_url) { cover = el('img', 'cover-img'); cover.src = who.cover_url; cover.alt = 'صورة الغلاف'; }
+    else cover = el('div', 'cover-img');
+    card.append(cover, av, el('h2', '', who.name));
+    if (who.username) card.append(el('div', 'meta', '@' + who.username));
+    card.append(el('p', 'text', who.bio || ''));
     if (id === user.id) card.append(btn('تعديل الملف', 'alt', async () => {
       $('profile').hidden = !$('profile').hidden;
       if (!$('profile').hidden) await loadProfile();
@@ -376,6 +439,7 @@ async function setTab(name) {
   $('feed').textContent = '';
   for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === name ? 'ico' : 'ico alt';
   $('menu').hidden = true;
+  $('more').className = 'ico alt';
   $('me').className = 'ico alt';
   $('composer').hidden = name === 'chat';
   $('refresh').hidden = name === 'chat';
@@ -439,7 +503,7 @@ async function showInbox() {
   if (!at()) return;
   const page = $('page');
   page.textContent = '';
-  const find = el('input'); find.placeholder = 'دوّر على شخص بالاسم'; find.setAttribute('aria-label', 'بحث بالاسم');
+  const find = el('input'); find.placeholder = 'دوّر بالاسم أو اليوزر'; find.setAttribute('aria-label', 'بحث بالاسم');
   const found = el('div');
   const form = el('form', 'card');
   const go = el('button', 'alt', 'بحث');
@@ -447,9 +511,9 @@ async function showInbox() {
   form.onsubmit = e => {
     e.preventDefault();
     busy(go, async () => {
-      const q = find.value.trim();
+      const q = find.value.replace(/[,()%"\\@]/g, '').trim();
       if (!q) return;
-      const list = check(await db.from('profiles').select('id,name').ilike('name', '%' + q + '%').neq('id', user.id).limit(10));
+      const list = check(await db.from('profiles').select('id,name').or(`name.ilike.%${q}%,username.ilike.%${q}%`).neq('id', user.id).limit(10));
       found.textContent = '';
       if (!list.length) found.append(el('p', 'meta', 'ما لگيت أحد'));
       for (const p of list) found.append(btn(p.name, 'alt', () => openChat(p.id, p.name)));
@@ -517,6 +581,8 @@ async function openChat(other, name) {
 
 function setTabChat() {
   stopChat();
+  $('menu').hidden = true;
+  $('more').className = 'ico alt';
   tab = 'chat';
   viewing = null;
   $('page').before($('profile'));
@@ -527,21 +593,37 @@ function setTabChat() {
   for (const id of ['composer', 'refresh', 'stories']) $(id).hidden = true;
 }
 
-async function loadProfile() {
-  const me = check(await db.from('profiles').select('name,bio').eq('id', user.id).single());
-  $('pname').value = me.name;
-  $('pbio').value = me.bio || '';
+async function loadBlocked() {
   const list = check(await db.from('blocks').select('blocked_id,profiles!blocks_blocked_id_fkey(name)'));
   const box = $('blocked');
   box.textContent = '';
-  if (list.length) box.append(el('strong', '', 'المحظورين'));
+  box.append(el('strong', '', list.length ? 'المحظورين' : 'ما حاظر أحد'));
   for (const b of list) {
     box.append(btn('إلغاء حظر ' + (b.profiles ? b.profiles.name : 'مستخدم'), 'alt', async () => {
       check(await db.from('blocks').delete().eq('blocked_id', b.blocked_id));
-      await loadProfile();
-      await loadPosts();
+      await loadBlocked();
     }));
   }
+}
+
+function openMenu() {
+  setTabChat();
+  tab = 'menu';
+  $('t-chat').className = 'ico alt';
+  $('me').className = 'ico alt';
+  $('more').className = 'ico';
+  $('menu').hidden = false;
+  $('account').hidden = true;
+  $('refresh').hidden = false;
+  $('blocked').textContent = '';
+  window.scrollTo(0, 0);
+}
+
+async function loadProfile() {
+  const me = check(await db.from('profiles').select('name,bio,username').eq('id', user.id).single());
+  $('puser').value = me.username || '';
+  $('pname').value = me.name;
+  $('pbio').value = me.bio || '';
 }
 
 async function busy(button, job) {
@@ -580,7 +662,8 @@ $('composer').onsubmit = e => {
   if (!content && !file) return say('اكتب شي أو اختار صورة');
   busy($('publish'), async () => {
     const video = file && file.type.startsWith('video/');
-    const row = { content };
+    const location = ['country', 'province', 'district'].map(i => $(i).value.trim()).filter(Boolean).join('، ');
+    const row = { content, location: location || null };
     if (file) row[video ? 'video_url' : 'image_url'] = video ? await uploadVideo(file) : await upload(file, 1280);
     check(await db.from('posts').insert(row));
     $('composer').reset();
@@ -602,25 +685,61 @@ $('search').onclick = () => busy($('search'), async () => {
   const find = $('page').querySelector('input');
   if (find) find.focus();
 });
-$('more').onclick = () => { $('menu').hidden = !$('menu').hidden; window.scrollTo(0, 0); };
+$('more').onclick = openMenu;
+$('m-edit').onclick = () => busy($('m-edit'), async () => {
+  await openPage(user.id);
+  $('profile').hidden = false;
+  await loadProfile();
+});
+$('m-privacy').onclick = () => busy($('m-privacy'), async () => { $('account').hidden = true; await loadBlocked(); });
+$('m-account').onclick = () => busy($('m-account'), async () => {
+  $('blocked').textContent = '';
+  const { data, error } = await db.from('private_info').select('phone').eq('user_id', user.id).maybeSingle();
+  if (error) throw error;
+  $('aemail').value = user.email || '';
+  $('aphone').value = (data && data.phone) || '';
+  $('apass').value = '';
+  $('account').hidden = false;
+});
+$('account').onsubmit = e => {
+  e.preventDefault();
+  busy($('asave'), async () => {
+    const phone = $('aphone').value.replace(/[\s-]/g, '');
+    if (phone && !/^\+?[0-9]{7,15}$/.test(phone)) throw new Error('رقم الهاتف مو صحيح (أرقام إنكليزية)');
+    check(await db.from('private_info').upsert({ user_id: user.id, phone: phone || null }));
+    const change = {};
+    const email = $('aemail').value.trim();
+    if (email && email !== user.email) change.email = email;
+    if ($('apass').value) change.password = $('apass').value;
+    if (Object.keys(change).length) user = check(await db.auth.updateUser(change)).user;
+    $('apass').value = '';
+    alert(change.email && user.email !== change.email ? 'تم الحفظ. أكد الإيميل الجديد من بريدك.' : 'تم الحفظ');
+  });
+};
 
 $('profile').onsubmit = e => {
   e.preventDefault();
   const name = $('pname').value.trim();
   if (!name) return say('اكتب اسمك');
   busy($('save'), async () => {
-    const change = { name, bio: $('pbio').value.trim() };
+    const username = $('puser').value.trim().replace(/^@/, '');
+    if (username && !/^[^\s@,()%]{1,50}$/.test(username)) throw new Error('اسم المستخدم بدون مسافات أو رموز');
+    const change = { name, bio: $('pbio').value.trim(), username: username || null };
+    const cover = $('pcover').files[0];
+    if (cover) change.cover_url = await upload(cover, 1280);
     const file = $('pavatar').files[0];
     if (file) change.avatar_url = await upload(file, 400);
-    check(await db.from('profiles').update(change).eq('id', user.id));
+    const saved = await db.from('profiles').update(change).eq('id', user.id);
+    if (saved.error && saved.error.code === '23505') throw new Error('اسم المستخدم محجوز، اختار غيره');
+    check(saved);
+    $('pcover').value = '';
     $('pavatar').value = '';
     await openPage(user.id);
   });
 };
 
 $('refresh').onclick = () => busy($('refresh'), async () => {
-  if (tab === 'home' && !viewing) await loadStories();
-  await loadPosts();
+  await setTab('home');
 });
 for (const t of ['home', 'reels', 'chat']) $('t-' + t).onclick = () => busy($('t-' + t), () => setTab(t));
 $('storyfile').onchange = async () => {
