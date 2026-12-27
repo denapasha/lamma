@@ -2,11 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-e814fv3AHgNiqcEM65esBL80YtFaA0WvTfZ/tdpjcl0='; style-src 'unsafe-inline'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-S975RyXeO4cM1qAoGo4Zz9UMtbjHfGnzsmMylEK9lio='; style-src 'unsafe-inline'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#242526">
-<title>لمّتنا</title>
+<title>دندنة شات</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -63,7 +63,8 @@ button.name{width:auto;background:none;color:var(--text);padding:0;margin:0;text
 .bubble{background:#3a3b3c;border-radius:16px;padding:8px 12px;margin:0 12px 6px;max-width:80%;width:fit-content}
 .bubble.mine{background:#0f5f57;margin-inline-start:auto}
 label{display:block;font-size:13px;margin-bottom:4px}
-#msg{color:#ff8a80;text-align:center;padding:0 12px}
+#msg{position:fixed;bottom:72px;inset-inline:12px;z-index:6;color:#fff;background:#b42318;border-radius:10px;text-align:center;padding:10px}
+#msg:empty{display:none}
 .item{display:flex;gap:12px;align-items:center;background:none;color:var(--text);font-weight:400;text-align:start;padding:12px 4px}
 .item.bad{color:#ff8a80}
 .cover-img{display:block;width:calc(100% + 24px);margin:-12px -12px 0;height:160px;object-fit:cover;background:#3a3b3c}
@@ -72,12 +73,13 @@ label{display:block;font-size:13px;margin-bottom:4px}
 .picker{display:flex;justify-content:space-around;background:#3a3b3c;border-radius:28px;padding:4px;margin:6px 0}
 .picker button{width:46px;height:46px;padding:0;margin:0;background:none;border-radius:50%;font-size:28px}
 .picker button.on{background:#0f766e}
+audio{display:block;width:240px;max-width:100%;margin:4px 0}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><h1>لمّتنا</h1><div class="row" id="tools" hidden><button type="button" id="new" class="ico" aria-label="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8"/></svg></button><button type="button" id="search" class="ico" aria-label="بحث"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l4 4"/></svg></button><button type="button" id="t-chat" class="ico alt" aria-label="الرسائل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l1.5-4A8 8 0 1 1 9 18.500z"/></svg></button></div></div>
+  <div class="top"><h1>دندنة شات</h1><div class="row" id="tools" hidden><button type="button" id="new" class="ico" aria-label="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8"/></svg></button><button type="button" id="search" class="ico" aria-label="بحث"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l4 4"/></svg></button><button type="button" id="t-chat" class="ico alt" aria-label="الرسائل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l1.5-4A8 8 0 1 1 9 18.500z"/></svg></button></div></div>
   <div id="msg" role="alert"></div>
 
   <form id="auth" class="card" hidden>
@@ -271,6 +273,61 @@ function editInPlace(node, value, max, save) {
   input.focus();
 }
 
+let recording = null;
+
+function voiceButton(host, send) {
+  const box = el('div');
+  const start = btn('🎤 بصمة صوتية', 'alt', async () => {
+    if (recording) throw new Error('أكو تسجيل شغال، خلصه أول');
+    if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('المتصفح ما يدعم التسجيل');
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { throw new Error('لازم تسمح للمايك من إعدادات المتصفح'); }
+    const rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+    const chunks = [];
+    let keep = false, secs = 0;
+    const stop = save => { keep = save; if (rec.state !== 'inactive') rec.stop(); };
+    const done = btn('', '', async () => stop(true));
+    const cancel = btn('إلغاء التسجيل', 'alt', async () => stop(false));
+    const tick = () => { done.textContent = '⏹ إرسال (' + secs + ' ثانية)'; };
+    const clock = setInterval(() => {
+      secs++; tick();
+      if (!host.isConnected) stop(false);
+      else if (secs >= 60) stop(true);
+    }, 1000);
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = () => {
+      clearInterval(clock);
+      stream.getTracks().forEach(t => t.stop());
+      recording = null;
+      box.replaceChildren(start);
+      if (!keep || !host.isConnected) return;
+      busy(start, async () => {
+        const type = (rec.mimeType || chunks[0].type).split(';')[0];
+        const ext = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[type];
+        if (!ext) throw new Error('نوع الصوت غير مدعوم');
+        const path = user.id + '/' + Date.now() + '.' + ext;
+        check(await db.storage.from('voice').upload(path, new Blob(chunks, { type }), { contentType: type }));
+        await send(path);
+      });
+    };
+    recording = rec;
+    rec.start();
+    tick();
+    box.replaceChildren(done, cancel);
+  });
+  box.append(start);
+  return box;
+}
+
+function player(path) {
+  const a = el('audio'); a.controls = true; a.preload = 'none';
+  db.storage.from('voice').createSignedUrl(path, 3600).then(({ data }) => { if (data) a.src = data.signedUrl; });
+  return a;
+}
+
+const removeVoice = async path => { if (path) await db.storage.from('voice').remove([path]); };
+
 const REACTIONS = { like: ['👍', 'إعجاب'], love: ['❤️', 'أحببته'], haha: ['😂', 'أضحكني'], wow: ['😮', 'واو'], sad: ['😢', 'أحزنني'], angry: ['😡', 'أغضبني'] };
 
 function picker(current, choose) {
@@ -363,9 +420,11 @@ function postCard(p) {
   for (const c of p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const item = el('div', 'comment');
     const said = el('p', 'text', c.content);
-    item.append(btn(c.profiles ? c.profiles.name : 'مستخدم', 'name', () => openPage(c.user_id)), said);
+    item.append(btn(c.profiles ? c.profiles.name : 'مستخدم', 'name', () => openPage(c.user_id)));
+    if (c.content) item.append(said);
+    if (c.audio_path) item.append(player(c.audio_path));
     const actions = el('div', 'row');
-    if (c.user_id === user.id) {
+    if (c.user_id === user.id && c.content) {
       actions.append(btn('تعديل', 'link', async () => editInPlace(said, c.content, 500, async text => {
         if (!text) throw new Error('التعليق فارغ');
         check(await db.from('comments').update({ content: text }).eq('id', c.id));
@@ -375,6 +434,7 @@ function postCard(p) {
       actions.append(btn('حذف', 'link bad', async () => {
         if (!confirm('تحذف التعليق؟')) return;
         check(await db.from('comments').delete().eq('id', c.id));
+        if (c.user_id === user.id) await removeVoice(c.audio_path);
         await loadPosts();
       }));
     }
@@ -402,7 +462,10 @@ function postCard(p) {
       await loadPosts();
     });
   };
-  box.append(form);
+  box.append(form, voiceButton(form, async path => {
+    check(await db.from('comments').insert({ post_id: p.id, content: '', audio_path: path }));
+    await loadPosts();
+  }));
   if (p.likes.length) card.append(el('div', 'meta', icons(p.likes) + ' ' + p.likes.length));
   card.append(choices, bar, box);
   return card;
@@ -416,7 +479,7 @@ async function loadPosts() {
   const gid = group;
   const one = single;
   let query = db.from('posts')
-    .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id,kind),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
+    .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id,kind),comments(id,content,audio_path,created_at,user_id,profiles!comments_user_id_fkey(name))');
   if (one) query = query.eq('id', one);
   else if (gid) query = query.eq('group_id', gid);
   else {
@@ -563,11 +626,17 @@ async function openStory(st, name) {
   v.hidden = false;
 }
 
+async function loadStreaks() {
+  const { data } = await db.rpc('streaks');
+  return new Map((data || []).map(r => [r.other, '🔥 ' + r.days + (r.today ? '' : ' ⏳')]));
+}
+
 async function showInbox() {
   const at = () => tab === 'chat' && !viewing && !timer;
   const rows = check(await db.from('messages')
-    .select('content,sender_id,receiver_id,sender:profiles!messages_sender_id_fkey(name),receiver:profiles!messages_receiver_id_fkey(name)')
+    .select('content,audio_path,sender_id,receiver_id,sender:profiles!messages_sender_id_fkey(name),receiver:profiles!messages_receiver_id_fkey(name)')
     .order('created_at', { ascending: false }).limit(200));
+  const fire = await loadStreaks();
   if (!at()) return;
   const page = $('page');
   page.textContent = '';
@@ -597,7 +666,7 @@ async function showInbox() {
     const person = mine ? m.receiver : m.sender;
     const name = person ? person.name : 'مستخدم';
     const card = el('div', 'card');
-    card.append(btn(name, 'name', () => openChat(other, name)), el('div', 'meta', (mine ? 'أنت: ' : '') + m.content.slice(0, 60)));
+    card.append(btn(name + (fire.has(other) ? '  ' + fire.get(other) : ''), 'name', () => openChat(other, name)), el('div', 'meta', (mine ? 'أنت: ' : '') + (m.audio_path ? '🎤 بصمة صوتية' : m.content.slice(0, 60))));
     page.append(card);
   }
 }
@@ -610,11 +679,20 @@ async function openChat(other, name) {
   const send = el('button', '', 'إرسال');
   const form = el('form', 'card');
   form.append(input, send);
-  page.append(btn('رجوع للرسائل', 'alt', () => setTab('chat')), el('h2', '', name), list, form);
+  const title = el('h2');
+  const flame = el('span');
+  title.append(btn(name + ' ‹', 'name', () => openPage(other)), flame);
+  const voice = voiceButton(form, async path => {
+    check(await db.from('messages').insert({ receiver_id: other, content: '', audio_path: path }));
+    await refresh();
+  });
+  form.append(voice);
+  const made = new Map();
+  page.append(btn('رجوع للرسائل', 'alt', () => setTab('chat')), title, list, form);
   let last = '';
   let mine;
   const refresh = async () => {
-    const { data, error } = await db.from('messages').select('id,content,sender_id,created_at')
+    const { data, error } = await db.from('messages').select('id,content,audio_path,sender_id,created_at')
       .or(`and(sender_id.eq.${user.id},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${user.id})`)
       .order('created_at', { ascending: false }).limit(100);
     if (timer !== mine) return;
@@ -622,15 +700,22 @@ async function openChat(other, name) {
     const key = data.map(m => m.id).join();
     if (key === last) return;
     last = key;
-    list.textContent = '';
-    for (const m of data.reverse()) {
+    const nodes = data.reverse().map(m => {
+      if (made.has(m.id)) return made.get(m.id);
       const own = m.sender_id === user.id;
       const b = el('div', own ? 'bubble mine' : 'bubble');
-      b.append(el('div', 'text', m.content), el('div', 'meta', new Date(m.created_at).toLocaleTimeString('ar-IQ')),
-        own ? btn('حذف', 'link bad', async () => { check(await db.from('messages').delete().eq('id', m.id)); await refresh(); })
+      b.append(m.audio_path ? player(m.audio_path) : el('div', 'text', m.content),
+        el('div', 'meta', new Date(m.created_at).toLocaleTimeString('ar-IQ')),
+        own ? btn('حذف', 'link bad', async () => {
+              check(await db.from('messages').delete().eq('id', m.id));
+              await removeVoice(m.audio_path); await refresh();
+            })
             : btn('إبلاغ', 'link bad', () => report({ message_id: m.id })));
-      list.append(b);
-    }
+      made.set(m.id, b);
+      return b;
+    });
+    list.replaceChildren(...nodes);
+    loadStreaks().then(f => { flame.textContent = f.has(other) ? '  ' + f.get(other) : ''; });
     form.scrollIntoView({ block: 'end' });
   };
   form.onsubmit = e => {
