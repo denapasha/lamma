@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<title>لمّتنا</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f1;color:#16211f;font-family:system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:12px}
+h1{color:#0f766e;margin:8px 0;font-size:30px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px}
+input,textarea,button{font:inherit;width:100%;border-radius:10px;padding:12px}
+input,textarea{border:1px solid #7b8886;margin-bottom:10px}
+button{border:2px solid #0f766e;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;margin-bottom:8px}
+button.alt{background:#fff;color:#0f766e}
+button:disabled{opacity:.6}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.top button{width:auto;margin:0;padding:8px 14px}
+.meta{color:#5b6664;font-size:13px}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+#msg{color:#b42318;min-height:1.4em;text-align:center}
+.head{display:flex;gap:10px;align-items:center}
+.av{width:42px;height:42px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;object-fit:cover;flex:none}
+.photo{width:100%;border-radius:10px;display:block;margin:8px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.row button{width:auto;margin:0;padding:8px 12px}
+.link{border:0;background:none;color:#47524f;font-weight:400;padding:6px 8px!important}
+.link.on{color:#0f766e;font-weight:700}
+.link.bad{color:#b42318}
+.comment{border-top:1px solid #e3e9e8;padding:8px 0}
+.comment p{margin:4px 0}
+label{display:block;font-size:14px;margin-bottom:4px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>لمّتنا</h1><div class="row"><button id="me" class="alt" hidden>حسابي</button><button id="logout" class="alt" hidden>خروج</button></div></div>
+  <div id="msg" role="alert"></div>
+
+  <form id="auth" class="card" hidden>
+    <input id="name" placeholder="الاسم (للحساب الجديد)" maxlength="40" autocomplete="name">
+    <input id="email" type="email" placeholder="الإيميل" required autocomplete="email" dir="ltr">
+    <input id="password" type="password" placeholder="كلمة السر (6 أحرف على الأقل)" minlength="6" required autocomplete="current-password" dir="ltr">
+    <button id="login">تسجيل الدخول</button>
+    <button id="signup" type="button" class="alt">إنشاء حساب جديد</button>
+  </form>
+
+  <section id="app" hidden>
+    <form id="composer" class="card">
+      <textarea id="content" rows="3" maxlength="1000" placeholder="شنو ببالك؟"></textarea>
+      <label for="photo">صورة (اختياري)</label>
+      <input id="photo" type="file" accept="image/*">
+      <button id="publish">نشر</button>
+    </form>
+    <form id="profile" class="card" hidden>
+      <label for="pname">الاسم</label><input id="pname" maxlength="40" required>
+      <label for="pbio">نبذة عنك</label><textarea id="pbio" rows="2" maxlength="160"></textarea>
+      <label for="pavatar">صورة شخصية</label><input id="pavatar" type="file" accept="image/*">
+      <button id="save">حفظ</button>
+      <div id="blocked"></div>
+    </form>
+    <button id="refresh" class="alt">تحديث</button>
+    <div id="feed"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => { $('msg').textContent = t || ''; };
+if (!window.supabase) say('ما تحملت المكتبة. تأكد من الإنترنت وحدّث الصفحة.');
+const db = window.supabase.createClient(
+  'https://pcgocgymkzfhxwkhiity.supabase.co',
+  'sb_publishable_ndAWlMAZ1QyiFgx-DMBKfA_IgzxIgD9'
+);
+let user = null;
+
+async function show(session) {
+  user = session ? session.user : null;
+  $('auth').hidden = !!user;
+  for (const id of ['app', 'logout', 'me']) $(id).hidden = !user;
+  $('profile').hidden = true;
+  $('feed').textContent = '';
+  if (!user) return;
+  const name = (user.user_metadata.name || 'مستخدم').slice(0, 40);
+  const { error } = await db.from('profiles')
+    .upsert({ id: user.id, name }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) return say('خطأ بالملف الشخصي: ' + error.message);
+  loadPosts();
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function btn(text, cls, job) {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.onclick = () => busy(b, job);
+  return b;
+}
+
+function check({ data, error }) {
+  if (error) throw error;
+  return data;
+}
+
+function header(profile, when) {
+  const name = profile ? profile.name : 'مستخدم';
+  const head = el('div', 'head');
+  let av;
+  if (profile && profile.avatar_url) {
+    av = el('img', 'av'); av.src = profile.avatar_url; av.alt = '';
+  } else av = el('div', 'av', name.charAt(0));
+  const info = el('div');
+  info.append(el('strong', '', name), el('div', 'meta', new Date(when).toLocaleString('ar-IQ')));
+  if (profile && profile.bio) info.append(el('div', 'meta', profile.bio));
+  head.append(av, info);
+  return head;
+}
+
+async function upload(file, max) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
+  const path = user.id + '/' + Date.now() + '.jpg';
+  check(await db.storage.from('images').upload(path, blob, { contentType: 'image/jpeg' }));
+  return db.storage.from('images').getPublicUrl(path).data.publicUrl;
+}
+
+async function removeImage(url) {
+  if (url) await db.storage.from('images').remove([url.split('/public/images/')[1]]);
+}
+
+async function report(target) {
+  if (!confirm('تبلغ عن هذا المحتوى؟')) return;
+  const { error } = await db.from('reports').insert(target);
+  if (error && error.code !== '23505') throw error;
+  alert('وصل البلاغ. شكراً.');
+}
+
+async function block(id) {
+  if (!confirm('تحظر هذا المستخدم؟ ما راح تشوفون منشورات بعض.')) return;
+  const { error } = await db.from('blocks').insert({ blocked_id: id });
+  if (error && error.code !== '23505') throw error;
+  await loadPosts();
+}
+
+const open = new Set();
+
+function postCard(p) {
+  const card = el('article', 'card');
+  card.append(header(p.profiles, p.created_at));
+  if (p.content) card.append(el('p', 'text', p.content));
+  if (p.image_url) {
+    const img = el('img', 'photo'); img.src = p.image_url; img.alt = 'صورة المنشور';
+    card.append(img);
+  }
+  const liked = p.likes.some(l => l.user_id === user.id);
+  const box = el('div');
+  box.hidden = !open.has(p.id);
+  const bar = el('div', 'row');
+  bar.append(
+    btn((liked ? 'أعجبك ' : 'إعجاب ') + p.likes.length, liked ? 'link on' : 'link', async () => {
+      if (liked) check(await db.from('likes').delete().eq('post_id', p.id).eq('user_id', user.id));
+      else check(await db.from('likes').insert({ post_id: p.id }));
+      await loadPosts();
+    }),
+    btn('تعليقات ' + p.comments.length, 'link', async () => {
+      box.hidden = !box.hidden;
+      if (box.hidden) open.delete(p.id); else open.add(p.id);
+    })
+  );
+  if (p.user_id === user.id) {
+    bar.append(btn('حذف', 'link bad', async () => {
+      if (!confirm('تحذف المنشور؟')) return;
+      check(await db.from('posts').delete().eq('id', p.id));
+      await removeImage(p.image_url);
+      await loadPosts();
+    }));
+  } else {
+    bar.append(
+      btn('إبلاغ', 'link bad', () => report({ post_id: p.id })),
+      btn('حظر', 'link bad', () => block(p.user_id))
+    );
+  }
+
+  for (const c of p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const item = el('div', 'comment');
+    item.append(el('strong', '', c.profiles ? c.profiles.name : 'مستخدم'), el('p', 'text', c.content));
+    const actions = el('div', 'row');
+    if (c.user_id === user.id || p.user_id === user.id) {
+      actions.append(btn('حذف', 'link bad', async () => {
+        if (!confirm('تحذف التعليق؟')) return;
+        check(await db.from('comments').delete().eq('id', c.id));
+        await loadPosts();
+      }));
+    }
+    if (c.user_id !== user.id) {
+      actions.append(
+        btn('إبلاغ', 'link bad', () => report({ comment_id: c.id })),
+        btn('حظر', 'link bad', () => block(c.user_id))
+      );
+    }
+    item.append(actions);
+    box.append(item);
+  }
+  const input = el('input');
+  input.placeholder = 'اكتب تعليق'; input.maxLength = 500; input.required = true;
+  input.setAttribute('aria-label', 'تعليق');
+  const form = el('form');
+  const send = el('button', 'alt', 'إرسال');
+  form.append(input, send);
+  form.onsubmit = e => {
+    e.preventDefault();
+    const content = input.value.trim();
+    if (!content) return;
+    busy(send, async () => {
+      check(await db.from('comments').insert({ post_id: p.id, content }));
+      await loadPosts();
+    });
+  };
+  box.append(form);
+  card.append(bar, box);
+  return card;
+}
+
+async function loadPosts() {
+  const { data, error } = await db.from('posts')
+    .select('id,content,image_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url,bio),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))')
+    .order('created_at', { ascending: false }).limit(50);
+  if (error) return say('ما تحملت المنشورات: ' + error.message);
+  const feed = $('feed');
+  feed.textContent = '';
+  if (!data.length) feed.append(el('p', 'meta', 'ماكو منشورات بعد. انشر أول واحد!'));
+  for (const p of data) feed.append(postCard(p));
+}
+
+async function loadProfile() {
+  const me = check(await db.from('profiles').select('name,bio').eq('id', user.id).single());
+  $('pname').value = me.name;
+  $('pbio').value = me.bio || '';
+  const list = check(await db.from('blocks').select('blocked_id,profiles!blocks_blocked_id_fkey(name)'));
+  const box = $('blocked');
+  box.textContent = '';
+  if (list.length) box.append(el('strong', '', 'المحظورين'));
+  for (const b of list) {
+    box.append(btn('إلغاء حظر ' + (b.profiles ? b.profiles.name : 'مستخدم'), 'alt', async () => {
+      check(await db.from('blocks').delete().eq('blocked_id', b.blocked_id));
+      await loadProfile();
+      await loadPosts();
+    }));
+  }
+}
+
+async function busy(button, job) {
+  button.disabled = true; say('');
+  try { await job(); }
+  catch (e) { say('خطأ: ' + e.message); }
+  finally { button.disabled = false; }
+}
+
+$('auth').onsubmit = e => {
+  e.preventDefault();
+  busy($('login'), async () => {
+    const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+    if (error) say('ما صار الدخول: ' + error.message);
+  });
+};
+
+$('signup').onclick = () => {
+  if (!$('auth').reportValidity()) return;
+  const name = $('name').value.trim();
+  if (!name) return say('اكتب اسمك أول');
+  busy($('signup'), async () => {
+    const { data, error } = await db.auth.signUp({
+      email: $('email').value.trim(), password: $('password').value,
+      options: { data: { name } }
+    });
+    if (error) return say('ما انعمل الحساب: ' + error.message);
+    if (!data.session) say('انعمل الحساب. أكد الإيميل وبعدين سجل دخول.');
+  });
+};
+
+$('composer').onsubmit = e => {
+  e.preventDefault();
+  const content = $('content').value.trim();
+  const file = $('photo').files[0];
+  if (!content && !file) return say('اكتب شي أو اختار صورة');
+  busy($('publish'), async () => {
+    const image_url = file ? await upload(file, 1280) : null;
+    check(await db.from('posts').insert({ content, image_url }));
+    $('composer').reset();
+    await loadPosts();
+  });
+};
+
+$('me').onclick = () => busy($('me'), async () => {
+  $('profile').hidden = !$('profile').hidden;
+  if (!$('profile').hidden) await loadProfile();
+});
+
+$('profile').onsubmit = e => {
+  e.preventDefault();
+  const name = $('pname').value.trim();
+  if (!name) return say('اكتب اسمك');
+  busy($('save'), async () => {
+    const change = { name, bio: $('pbio').value.trim() };
+    const file = $('pavatar').files[0];
+    if (file) change.avatar_url = await upload(file, 400);
+    check(await db.from('profiles').update(change).eq('id', user.id));
+    $('pavatar').value = '';
+    $('profile').hidden = true;
+    await loadPosts();
+  });
+};
+
+$('refresh').onclick = () => busy($('refresh'), loadPosts);
+$('logout').onclick = () => db.auth.signOut();
+
+let shown;
+db.auth.onAuthStateChange((event, session) => {
+  const id = session ? session.user.id : null;
+  if (id === shown) return;
+  shown = id;
+  setTimeout(() => show(session), 0);
+});
+</script>
+</body>
+</html>
