@@ -89,6 +89,7 @@ label{display:block;font-size:13px;margin-bottom:4px}
       <h2>القائمة</h2>
       <button type="button" id="m-edit" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6"/></svg>تعديل الملف الشخصي</button>
       <button type="button" id="m-account" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>الإعدادات: الإيميل والهاتف وكلمة السر</button>
+      <button type="button" id="m-groups" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 0 1 0 7M18 15c2 1 4 3 4 6"/></svg>المجموعات</button>
       <button type="button" id="m-privacy" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4"/></svg>الخصوصية: المحظورين</button>
       <button type="button" id="refresh" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>تحديث</button>
       <button type="button" id="logout" class="item bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M15 8l4 4-4 4M9 12h10"/></svg>تسجيل الخروج</button>
@@ -145,6 +146,10 @@ let user = null;
 let viewing = null;
 let tab = 'home';
 let timer = null;
+let group = null;
+let single = null;
+let myRole = null;
+const isMod = () => myRole === 'admin' || myRole === 'mod';
 
 async function show(session) {
   user = session ? session.user : null;
@@ -165,7 +170,8 @@ async function show(session) {
   const { error } = await db.from('profiles')
     .upsert({ id: user.id, name }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) return say('خطأ بالملف الشخصي: ' + error.message);
-  setTab('home');
+  await setTab('home');
+  await followLink();
 }
 
 function el(tag, cls, text) {
@@ -297,6 +303,12 @@ function postCard(p) {
       if (box.hidden) open.delete(p.id); else open.add(p.id);
     })
   );
+  more.style.flexWrap = 'wrap';
+  const link = linkTo('post', p.id);
+  if (p.content) more.append(btn('نسخ المنشور', 'link', () => copy(p.content)));
+  more.append(btn('نسخ الرابط', 'link', () => copy(link)), btn('مشاركة', 'link', () => share(link)));
+  if (p.image_url) more.append(btn('مشاركة الصورة', 'link', () => share(p.image_url)));
+  if (p.video_url) more.append(btn('مشاركة الفيديو', 'link', () => share(p.video_url)));
   if (p.user_id === user.id) {
     more.append(btn('تعديل', 'link', async () => {
       if (!body.isConnected) head.after(body);
@@ -317,6 +329,11 @@ function postCard(p) {
       btn('إبلاغ', 'link bad', () => report({ post_id: p.id })),
       btn('حظر', 'link bad', () => block(p.user_id))
     );
+    if (isMod()) more.append(btn('حذف (إشراف)', 'link bad', async () => {
+      if (!confirm('تحذف منشور هذا العضو؟')) return;
+      check(await db.from('posts').delete().eq('id', p.id));
+      await loadPosts();
+    }));
   }
 
   for (const c of p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
@@ -330,7 +347,7 @@ function postCard(p) {
         check(await db.from('comments').update({ content: text }).eq('id', c.id));
       })));
     }
-    if (c.user_id === user.id || p.user_id === user.id) {
+    if (c.user_id === user.id || p.user_id === user.id || isMod()) {
       actions.append(btn('حذف', 'link bad', async () => {
         if (!confirm('تحذف التعليق؟')) return;
         check(await db.from('comments').delete().eq('id', c.id));
@@ -368,14 +385,22 @@ function postCard(p) {
 
 async function loadPosts() {
   if ((tab === 'chat' || tab === 'menu') && !viewing) return;
+  if (tab === 'groups' && !group && !viewing) return;
   const who = viewing;
   const at = tab;
+  const gid = group;
+  const one = single;
   let query = db.from('posts')
     .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
-  if (who) query = query.eq('user_id', who);
-  else if (at === 'reels') query = query.not('video_url', 'is', null);
+  if (one) query = query.eq('id', one);
+  else if (gid) query = query.eq('group_id', gid);
+  else {
+    query = query.is('group_id', null);
+    if (who) query = query.eq('user_id', who);
+    else if (at === 'reels') query = query.not('video_url', 'is', null);
+  }
   const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
-  if (who !== viewing || at !== tab) return;
+  if (who !== viewing || at !== tab || gid !== group || one !== single) return;
   if (error) return say('ما تحملت المنشورات: ' + error.message);
   const feed = $('feed');
   feed.textContent = '';
@@ -387,7 +412,8 @@ async function openPage(id) {
   if (!id) return setTab(tab);
   say('');
   stopChat();
-  if (tab === 'menu') tab = 'home';
+  if (tab !== 'home' && tab !== 'reels' && tab !== 'chat') tab = 'home';
+  group = single = myRole = null;
   $('menu').hidden = true;
   viewing = id;
   const page = $('page');
@@ -419,7 +445,10 @@ async function openPage(id) {
     else card.append(
       btn('مراسلة', '', () => openChat(id, who.name)),
       btn('حظر', 'link bad', () => block(id)));
-    card.append(btn('رجوع', 'alt', () => openPage(null)));
+    card.append(
+      btn('مشاركة رابط الصفحة', 'alt', () => share(linkTo('u', id))),
+      btn('نسخ رابط الصفحة', 'alt', () => copy(linkTo('u', id))),
+      btn('رجوع', 'alt', () => openPage(null)));
     page.textContent = '';
     page.append(card, $('profile'));
   }
@@ -431,6 +460,7 @@ function stopChat() { clearInterval(timer); timer = null; }
 
 async function setTab(name) {
   stopChat();
+  group = single = myRole = null;
   tab = name;
   viewing = null;
   $('page').before($('profile'));
@@ -445,6 +475,7 @@ async function setTab(name) {
   $('refresh').hidden = name === 'chat';
   $('stories').hidden = name !== 'home';
   if (name === 'chat') return showInbox();
+  if (name === 'groups') { $('composer').hidden = $('refresh').hidden = true; return showGroups(); }
   if (name === 'home') await loadStories();
   await loadPosts();
 }
@@ -581,6 +612,7 @@ async function openChat(other, name) {
 
 function setTabChat() {
   stopChat();
+  group = single = myRole = null;
   $('menu').hidden = true;
   $('more').className = 'ico alt';
   tab = 'chat';
@@ -617,6 +649,123 @@ function openMenu() {
   $('refresh').hidden = false;
   $('blocked').textContent = '';
   window.scrollTo(0, 0);
+}
+
+const linkTo = (key, id) => location.origin + location.pathname + '?' + key + '=' + id;
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); alert('انتسخ'); }
+  catch (e) { prompt('انسخ من هنا:', text); }
+}
+
+async function share(url) {
+  if (!navigator.share) return copy(url);
+  try { await navigator.share({ url }); }
+  catch (e) { if (e.name !== 'AbortError') await copy(url); }
+}
+
+async function showGroups() {
+  const list = check(await db.from('groups').select('id,name,description').order('created_at', { ascending: false }).limit(100));
+  if (tab !== 'groups' || group) return;
+  const form = el('form', 'card');
+  const name = el('input'); name.placeholder = 'اسم المجموعة'; name.maxLength = 60; name.required = true; name.setAttribute('aria-label', 'اسم المجموعة');
+  const about = el('input'); about.placeholder = 'وصف قصير (اختياري)'; about.maxLength = 200; about.setAttribute('aria-label', 'وصف المجموعة');
+  const make = el('button', '', 'إنشاء مجموعة');
+  form.append(el('h2', '', 'المجموعات'), name, about, make);
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (!name.value.trim()) return;
+    busy(make, async () => {
+      const g = check(await db.from('groups').insert({ name: name.value.trim(), description: about.value.trim() }).select('id').single());
+      await openGroup(g.id);
+    });
+  };
+  const page = $('page');
+  page.replaceChildren(form);
+  for (const g of list) {
+    const card = el('div', 'card');
+    card.append(btn(g.name, 'name', () => openGroup(g.id)), el('div', 'meta', g.description || ''));
+    page.append(card);
+  }
+}
+
+async function openGroup(id) {
+  say('');
+  setTabChat();
+  tab = 'groups';
+  group = id;
+  $('t-chat').className = 'ico alt';
+  const g = check(await db.from('groups').select('id,name,description').eq('id', id).single());
+  const members = check(await db.from('group_members').select('user_id,role,profiles!group_members_user_id_fkey(name)').eq('group_id', id));
+  if (group !== id) return;
+  const mine = members.find(m => m.user_id === user.id);
+  myRole = mine ? mine.role : null;
+  const titles = { admin: 'المسؤول', mod: 'مشرف', member: 'عضو' };
+  const card = el('div', 'card');
+  card.append(el('h2', '', g.name), el('p', 'text', g.description || ''),
+    el('div', 'meta', 'الأعضاء: ' + members.length + (mine ? ' · دورك: ' + titles[myRole] : '')));
+  if (!mine) card.append(btn('انضمام', '', async () => {
+    check(await db.from('group_members').insert({ group_id: id }));
+    await openGroup(id);
+  }));
+  else if (myRole !== 'admin') card.append(btn('مغادرة المجموعة', 'alt', async () => {
+    if (!confirm('تغادر المجموعة؟')) return;
+    check(await db.from('group_members').delete().eq('group_id', id).eq('user_id', user.id));
+    await openGroup(id);
+  }));
+  else card.append(btn('حذف المجموعة', 'link bad', async () => {
+    if (!confirm('تحذف المجموعة وكل منشوراتها؟')) return;
+    check(await db.from('groups').delete().eq('id', id));
+    await setTab('groups');
+  }));
+  const box = el('div');
+  box.hidden = true;
+  for (const m of members) {
+    const who = m.profiles ? m.profiles.name : 'مستخدم';
+    const row = el('div', 'comment');
+    row.append(btn(who, 'name', () => openPage(m.user_id)), el('div', 'meta', titles[m.role]));
+    const match = q => q.eq('group_id', id).eq('user_id', m.user_id);
+    if (myRole === 'admin' && m.role !== 'admin') row.append(btn(m.role === 'mod' ? 'إلغاء الإشراف' : 'تعيين مشرف', 'alt', async () => {
+      check(await match(db.from('group_members').update({ role: m.role === 'mod' ? 'member' : 'mod' })));
+      await openGroup(id);
+    }));
+    if (m.user_id !== user.id && m.role !== 'admin' && (myRole === 'admin' || (myRole === 'mod' && m.role === 'member'))) row.append(btn('إخراج', 'link bad', async () => {
+      if (!confirm('تخرج ' + who + '؟')) return;
+      check(await match(db.from('group_members').delete()));
+      await openGroup(id);
+    }));
+    box.append(row);
+  }
+  card.append(btn('عرض الأعضاء', 'alt', async () => { box.hidden = !box.hidden; }), box,
+    btn('مشاركة رابط المجموعة', 'alt', () => share(linkTo('g', id))),
+    btn('رجوع للمجموعات', 'alt', () => setTab('groups')));
+  $('page').replaceChildren(card);
+  $('composer').hidden = !mine;
+  $('refresh').hidden = false;
+  window.scrollTo(0, 0);
+  await loadPosts();
+}
+
+async function openPost(id) {
+  setTabChat();
+  tab = 'post';
+  single = id;
+  $('t-chat').className = 'ico alt';
+  $('page').replaceChildren(btn('رجوع للرئيسية', 'alt', () => setTab('home')));
+  await loadPosts();
+}
+
+async function followLink() {
+  const q = new URLSearchParams(location.search);
+  const ok = v => /^[0-9a-f-]{36}$/i.test(v || '');
+  const post = q.get('post'), u = q.get('u'), g = q.get('g');
+  if (!ok(post) && !ok(u) && !ok(g)) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    if (ok(post)) await openPost(post);
+    else if (ok(u)) await openPage(u);
+    else await openGroup(g);
+  } catch (e) { say('الرابط ما اشتغل: ' + e.message); }
 }
 
 async function loadProfile() {
@@ -664,6 +813,7 @@ $('composer').onsubmit = e => {
     const video = file && file.type.startsWith('video/');
     const location = ['country', 'province', 'district'].map(i => $(i).value.trim()).filter(Boolean).join('، ');
     const row = { content, location: location || null };
+    if (group) row.group_id = group;
     if (file) row[video ? 'video_url' : 'image_url'] = video ? await uploadVideo(file) : await upload(file, 1280);
     check(await db.from('posts').insert(row));
     $('composer').reset();
@@ -686,6 +836,7 @@ $('search').onclick = () => busy($('search'), async () => {
   if (find) find.focus();
 });
 $('more').onclick = openMenu;
+$('m-groups').onclick = () => busy($('m-groups'), () => setTab('groups'));
 $('m-edit').onclick = () => busy($('m-edit'), async () => {
   await openPage(user.id);
   $('profile').hidden = false;
@@ -739,6 +890,7 @@ $('profile').onsubmit = e => {
 };
 
 $('refresh').onclick = () => busy($('refresh'), async () => {
+  if (group) return openGroup(group);
   await setTab('home');
 });
 for (const t of ['home', 'reels', 'chat']) $('t-' + t).onclick = () => busy($('t-' + t), () => setTab(t));
