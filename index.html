@@ -31,6 +31,8 @@ button:disabled{opacity:.6}
 .link.bad{color:#b42318}
 .comment{border-top:1px solid #e3e9e8;padding:8px 0}
 .comment p{margin:4px 0}
+button.name{width:auto;border:0;background:none;color:#16211f;padding:0;margin:0;text-align:start}
+.big{text-align:center}.big .av{width:96px;height:96px;font-size:36px;margin:auto}
 label{display:block;font-size:14px;margin-bottom:4px}
 [hidden]{display:none!important}
 </style>
@@ -62,6 +64,7 @@ label{display:block;font-size:14px;margin-bottom:4px}
       <button id="save">حفظ</button>
       <div id="blocked"></div>
     </form>
+    <div id="page"></div>
     <button id="refresh" class="alt">تحديث</button>
     <div id="feed"></div>
   </section>
@@ -77,9 +80,14 @@ const db = window.supabase.createClient(
   'sb_publishable_ndAWlMAZ1QyiFgx-DMBKfA_IgzxIgD9'
 );
 let user = null;
+let viewing = null;
 
 async function show(session) {
   user = session ? session.user : null;
+  viewing = null;
+  $('page').before($('profile'));
+  $('page').textContent = '';
+  $('composer').hidden = false;
   $('auth').hidden = !!user;
   for (const id of ['app', 'logout', 'me']) $(id).hidden = !user;
   $('profile').hidden = true;
@@ -111,7 +119,7 @@ function check({ data, error }) {
   return data;
 }
 
-function header(profile, when) {
+function header(profile, when, id) {
   const name = profile ? profile.name : 'مستخدم';
   const head = el('div', 'head');
   let av;
@@ -119,8 +127,8 @@ function header(profile, when) {
     av = el('img', 'av'); av.src = profile.avatar_url; av.alt = '';
   } else av = el('div', 'av', name.charAt(0));
   const info = el('div');
-  info.append(el('strong', '', name), el('div', 'meta', new Date(when).toLocaleString('ar-IQ')));
-  if (profile && profile.bio) info.append(el('div', 'meta', profile.bio));
+  info.append(btn(name, 'name', () => openPage(id)), el('div', 'meta', new Date(when).toLocaleString('ar-IQ')));
+  av.onclick = () => openPage(id);
   head.append(av, info);
   return head;
 }
@@ -161,7 +169,7 @@ const open = new Set();
 
 function postCard(p) {
   const card = el('article', 'card');
-  card.append(header(p.profiles, p.created_at));
+  card.append(header(p.profiles, p.created_at, p.user_id));
   if (p.content) card.append(el('p', 'text', p.content));
   if (p.image_url) {
     const img = el('img', 'photo'); img.src = p.image_url; img.alt = 'صورة المنشور';
@@ -198,7 +206,7 @@ function postCard(p) {
 
   for (const c of p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const item = el('div', 'comment');
-    item.append(el('strong', '', c.profiles ? c.profiles.name : 'مستخدم'), el('p', 'text', c.content));
+    item.append(btn(c.profiles ? c.profiles.name : 'مستخدم', 'name', () => openPage(c.user_id)), el('p', 'text', c.content));
     const actions = el('div', 'row');
     if (c.user_id === user.id || p.user_id === user.id) {
       actions.append(btn('حذف', 'link bad', async () => {
@@ -237,14 +245,48 @@ function postCard(p) {
 }
 
 async function loadPosts() {
-  const { data, error } = await db.from('posts')
-    .select('id,content,image_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url,bio),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))')
-    .order('created_at', { ascending: false }).limit(50);
+  const who = viewing;
+  let query = db.from('posts')
+    .select('id,content,image_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
+  if (who) query = query.eq('user_id', who);
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
+  if (who !== viewing) return;
   if (error) return say('ما تحملت المنشورات: ' + error.message);
   const feed = $('feed');
   feed.textContent = '';
-  if (!data.length) feed.append(el('p', 'meta', 'ماكو منشورات بعد. انشر أول واحد!'));
+  if (!data.length) feed.append(el('p', 'meta', who ? 'ماكو منشورات.' : 'ماكو منشورات بعد. انشر أول واحد!'));
   for (const p of data) feed.append(postCard(p));
+}
+
+async function openPage(id) {
+  say('');
+  viewing = id;
+  const page = $('page');
+  const form = $('profile');
+  page.before(form);
+  page.textContent = '';
+  $('feed').textContent = '';
+  $('profile').hidden = true;
+  $('composer').hidden = !!id;
+  if (id) {
+    const who = check(await db.from('profiles').select('name,bio,avatar_url').eq('id', id).single());
+    if (viewing !== id) return;
+    const card = el('div', 'card big');
+    let av;
+    if (who.avatar_url) { av = el('img', 'av'); av.src = who.avatar_url; av.alt = ''; }
+    else av = el('div', 'av', who.name.charAt(0));
+    card.append(av, el('h2', '', who.name), el('p', 'text', who.bio || ''));
+    if (id === user.id) card.append(btn('تعديل الملف', 'alt', async () => {
+      $('profile').hidden = !$('profile').hidden;
+      if (!$('profile').hidden) await loadProfile();
+    }));
+    else card.append(btn('حظر', 'link bad', async () => { await block(id); }));
+    card.append(btn('رجوع للرئيسية', '', () => openPage(null)));
+    page.textContent = '';
+    page.append(card, $('profile'));
+  }
+  window.scrollTo(0, 0);
+  await loadPosts();
 }
 
 async function loadProfile() {
@@ -306,10 +348,7 @@ $('composer').onsubmit = e => {
   });
 };
 
-$('me').onclick = () => busy($('me'), async () => {
-  $('profile').hidden = !$('profile').hidden;
-  if (!$('profile').hidden) await loadProfile();
-});
+$('me').onclick = () => busy($('me'), () => openPage(user.id));
 
 $('profile').onsubmit = e => {
   e.preventDefault();
@@ -321,8 +360,7 @@ $('profile').onsubmit = e => {
     if (file) change.avatar_url = await upload(file, 400);
     check(await db.from('profiles').update(change).eq('id', user.id));
     $('pavatar').value = '';
-    $('profile').hidden = true;
-    await loadPosts();
+    await openPage(user.id);
   });
 };
 
