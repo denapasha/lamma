@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-S975RyXeO4cM1qAoGo4Zz9UMtbjHfGnzsmMylEK9lio='; style-src 'unsafe-inline'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-9kZWI69AyM0/wpk2ZBrWcfdVfqqS7HcrLtCqyYFXY0U='; style-src 'unsafe-inline'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#242526">
@@ -534,8 +534,8 @@ async function openPage(id) {
       btn('مراسلة', '', () => openChat(id, who.name)),
       btn('حظر', 'link bad', () => block(id)));
     card.append(
-      btn('مشاركة رابط الصفحة', 'alt', () => share(linkTo('u', id))),
-      btn('نسخ رابط الصفحة', 'alt', () => copy(linkTo('u', id))),
+      btn('مشاركة رابط الصفحة', 'alt', () => share(linkTo('u', encodeURIComponent(who.username || id)))),
+      btn('نسخ رابط الصفحة', 'alt', () => copy(linkTo('u', encodeURIComponent(who.username || id)))),
       btn('رجوع', 'alt', () => openPage(null)));
     page.textContent = '';
     page.append(card, $('profile'));
@@ -881,11 +881,17 @@ async function followLink() {
   const q = new URLSearchParams(location.search);
   const ok = v => /^[0-9a-f-]{36}$/i.test(v || '');
   const post = q.get('post'), u = q.get('u'), g = q.get('g');
-  if (!ok(post) && !ok(u) && !ok(g)) return;
+  if (!ok(post) && !u && !ok(g)) return;
   history.replaceState(null, '', location.pathname);
   try {
     if (ok(post)) await openPost(post);
     else if (ok(u)) await openPage(u);
+    else if (u) {
+      const rows = check(await db.from('profiles').select('id,username').ilike('username', u.replace(/[\\_]/g, '\\$&')).limit(20));
+      const found = rows.find(r => r.username.toLowerCase() === u.toLowerCase());
+      if (!found) throw new Error('ماكو مستخدم بهذا الاسم');
+      await openPage(found.id);
+    }
     else await openGroup(g);
   } catch (e) { say('الرابط ما اشتغل: ' + e.message); }
 }
