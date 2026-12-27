@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-e814fv3AHgNiqcEM65esBL80YtFaA0WvTfZ/tdpjcl0='; style-src 'unsafe-inline'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#242526">
 <title>لمّتنا</title>
@@ -81,7 +83,7 @@ label{display:block;font-size:13px;margin-bottom:4px}
   <form id="auth" class="card" hidden>
     <input id="name" placeholder="الاسم (للحساب الجديد)" maxlength="40" autocomplete="name">
     <input id="email" type="email" placeholder="الإيميل" required autocomplete="email" dir="ltr">
-    <input id="password" type="password" placeholder="كلمة السر (6 أحرف على الأقل)" minlength="6" required autocomplete="current-password" dir="ltr">
+    <input id="password" type="password" placeholder="كلمة السر" required autocomplete="current-password" dir="ltr">
     <button id="login">تسجيل الدخول</button>
     <button id="signup" type="button" class="alt">إنشاء حساب جديد</button>
   </form>
@@ -99,7 +101,7 @@ label{display:block;font-size:13px;margin-bottom:4px}
       <form id="account" hidden>
         <label for="aemail">الإيميل</label><input id="aemail" type="email" dir="ltr">
         <label for="aphone">رقم الهاتف (خاص، ما يشوفه أحد)</label><input id="aphone" type="tel" dir="ltr" placeholder="+9647xxxxxxxxx">
-        <label for="apass">كلمة سر جديدة (اتركها فارغة إذا ما تغيرها)</label><input id="apass" type="password" minlength="6" autocomplete="new-password" dir="ltr">
+        <label for="apass">كلمة سر جديدة (اتركها فارغة إذا ما تغيرها)</label><input id="apass" type="password" minlength="8" autocomplete="new-password" dir="ltr">
         <button id="asave">حفظ</button>
       </form>
       <div id="blocked"></div>
@@ -138,6 +140,7 @@ label{display:block;font-size:13px;margin-bottom:4px}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+if (top !== self) { document.documentElement.hidden = true; throw new Error('framed'); }
 const $ = id => document.getElementById(id);
 const say = t => { $('msg').textContent = t || ''; };
 if (!window.supabase) say('ما تحملت المكتبة. تأكد من الإنترنت وحدّث الصفحة.');
@@ -828,6 +831,7 @@ $('signup').onclick = () => {
   if (!$('auth').reportValidity()) return;
   const name = $('name').value.trim();
   if (!name) return say('اكتب اسمك أول');
+  if ($('password').value.length < 8) return say('كلمة السر لازم 8 أحرف على الأقل');
   busy($('signup'), async () => {
     const { data, error } = await db.auth.signUp({
       email: $('email').value.trim(), password: $('password').value,
