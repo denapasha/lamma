@@ -3,51 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#242526">
 <title>لمّتنا</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#eef2f1;color:#16211f;font-family:system-ui,sans-serif}
-main{max-width:520px;margin:auto;padding:12px}
-h1{color:#0f766e;margin:8px 0;font-size:30px}
-.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px}
-input,textarea,button{font:inherit;width:100%;border-radius:10px;padding:12px}
-input,textarea{border:1px solid #7b8886;margin-bottom:10px}
-button{border:2px solid #0f766e;background:#0f766e;color:#fff;font-weight:700;cursor:pointer;margin-bottom:8px}
-button.alt{background:#fff;color:#0f766e}
+:root{--bg:#18191a;--card:#242526;--text:#e4e6eb;--mute:#b0b3b8;--line:#3e4042;--accent:#2dd4bf}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;font-size:16px;color-scheme:dark}
+main{max-width:520px;margin:auto;padding-bottom:70px}
+h1{color:var(--accent);margin:0;font-size:28px}
+h2{font-size:20px;margin:8px 12px}
+.card{background:var(--card);padding:12px;margin-bottom:8px}
+input,textarea,button{font:inherit;width:100%;border-radius:8px;padding:10px 12px}
+input,textarea{background:#3a3b3c;color:var(--text);border:1px solid var(--line);margin-bottom:8px}
+button{border:0;background:var(--accent);color:#06201d;font-weight:700;cursor:pointer;margin-bottom:6px}
+button.alt{background:#3a3b3c;color:var(--text)}
 button:disabled{opacity:.6}
-.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.top button{width:auto;margin:0;padding:8px 14px}
-.meta{color:#5b6664;font-size:13px}
-.text{white-space:pre-wrap;overflow-wrap:anywhere}
-#msg{color:#b42318;min-height:1.4em;text-align:center}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);padding:8px 12px}
+.row{display:flex;gap:6px;align-items:center}
+.row button{width:auto;margin:0}
+.ico{width:44px!important;height:44px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:none;color:var(--text);flex:none}
+.ico.alt{background:none;color:var(--mute)}
+#t-home:not(.alt),#t-reels:not(.alt),#t-chat:not(.alt){color:var(--accent)}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#nav{position:fixed;bottom:0;inset-inline:0;max-width:520px;margin:auto;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:4px 0;z-index:3}
+#menu{margin:0}
+.compose{display:flex;gap:8px;align-items:center}
+.pill{flex:1;background:none;border:1px solid var(--line);color:var(--mute);font-weight:400;border-radius:24px;text-align:start;margin:0}
+#cbody{margin-top:10px}
+#stories{display:flex;gap:6px;overflow-x:auto;background:var(--card);padding:8px 12px;margin-bottom:8px}
+#stories button{position:relative;flex:none;width:108px;height:180px;margin:0;padding:0;overflow:hidden;border-radius:12px;background:#3a3b3c;color:#fff}
+#stories .cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#stories .ring{position:absolute;top:8px;inset-inline-start:8px;border:3px solid var(--accent)}
+#stories span{position:absolute;bottom:8px;inset-inline:6px;font-size:13px;text-shadow:0 1px 4px #000}
+#stories .plus{display:flex;align-items:center;justify-content:center;position:absolute;bottom:34px;left:36px;width:36px;height:36px;border-radius:50%;background:var(--accent);color:#06201d;font-size:24px}
+#stories .mine{position:absolute;inset:0 0 56px;width:100%;height:124px;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:40px;background:#4e4f50}
+.av{width:40px;height:40px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;object-fit:cover;flex:none}
 .head{display:flex;gap:10px;align-items:center}
-.av{width:42px;height:42px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;object-fit:cover;flex:none}
-.photo{width:100%;border-radius:10px;display:block;margin:8px 0}
-.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.row button{width:auto;margin:0;padding:8px 12px}
-.link{border:0;background:none;color:#47524f;font-weight:400;padding:6px 8px!important}
-.link.on{color:#0f766e;font-weight:700}
-.link.bad{color:#b42318}
-.comment{border-top:1px solid #e3e9e8;padding:8px 0}
-.comment p{margin:4px 0}
-button.name{width:auto;border:0;background:none;color:#16211f;padding:0;margin:0;text-align:start}
+.head .info{flex:1}
+.meta{color:var(--mute);font-size:13px}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.photo{display:block;width:calc(100% + 24px);margin:8px -12px}
+video.photo{max-height:75vh;background:#000}
+.actions{display:flex;border-top:1px solid var(--line);padding-top:4px}
+.actions button{flex:1}
+.link{border:0;background:none;color:var(--mute);font-weight:400;padding:8px!important}
+.link.on{color:var(--accent);font-weight:700}
+.link.bad{color:#ff8a80}
+button.name{width:auto;background:none;color:var(--text);padding:0;margin:0;text-align:start}
 .big{text-align:center}.big .av{width:96px;height:96px;font-size:36px;margin:auto}
-#nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
-#stories{display:flex;gap:10px;overflow-x:auto;margin-bottom:10px}
-#stories button{width:auto;flex:none;margin:0}
+.comment{border-top:1px solid var(--line);padding:8px 0}
+.comment p{margin:4px 0}
 #viewer{position:fixed;inset:0;background:#000;color:#fff;z-index:5;display:flex;flex-direction:column;justify-content:center;padding:16px;gap:10px}
 #viewer img{max-width:100%;max-height:70vh;margin:auto}
-video.photo{max-height:75vh;background:#000}
-.bubble{background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:6px;max-width:80%}
-.bubble.mine{background:#cdebe5;margin-inline-start:auto}
-label{display:block;font-size:14px;margin-bottom:4px}
+.bubble{background:#3a3b3c;border-radius:16px;padding:8px 12px;margin:0 12px 6px;max-width:80%;width:fit-content}
+.bubble.mine{background:#0f5f57;margin-inline-start:auto}
+label{display:block;font-size:13px;margin-bottom:4px}
+#msg{color:#ff8a80;text-align:center;padding:0 12px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><h1>لمّتنا</h1><div class="row"><button id="me" class="alt" hidden>حسابي</button><button id="logout" class="alt" hidden>خروج</button></div></div>
+  <div class="top"><h1>لمّتنا</h1><div class="row" id="tools" hidden><button type="button" id="new" class="ico" aria-label="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8"/></svg></button><button type="button" id="search" class="ico" aria-label="بحث"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l4 4"/></svg></button><button type="button" id="t-chat" class="ico alt" aria-label="الرسائل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l1.5-4A8 8 0 1 1 9 18.500z"/></svg></button></div></div>
   <div id="msg" role="alert"></div>
 
   <form id="auth" class="card" hidden>
@@ -59,18 +76,19 @@ label{display:block;font-size:14px;margin-bottom:4px}
   </form>
 
   <section id="app" hidden>
-    <nav id="nav">
-      <button type="button" id="t-home">الرئيسية</button>
-      <button type="button" id="t-reels" class="alt">ريلز</button>
-      <button type="button" id="t-chat" class="alt">الرسائل</button>
-    </nav>
-    <div id="stories"></div>
+    
+    <div id="menu" class="card" hidden><button type="button" id="logout" class="alt">تسجيل الخروج</button><button type="button" id="refresh" class="alt">تحديث</button></div>
+    
     <input id="storyfile" type="file" accept="image/*" hidden>
     <form id="composer" class="card">
-      <textarea id="content" rows="3" maxlength="1000" placeholder="شنو ببالك؟"></textarea>
-      <label for="photo">صورة أو فيديو ريلز (لحد 15 ميغا)</label>
-      <input id="photo" type="file" accept="image/*,video/mp4,video/webm,video/quicktime">
-      <button id="publish">نشر</button>
+      <div class="compose"><div id="myav"></div>
+        <button type="button" id="pill" class="pill">بم تفكر؟</button><button type="button" id="pick" class="ico" aria-label="إضافة صورة أو فيديو"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 16l5-5 5 5 3-3 3 3M15 8h.01"/></svg></button></div>
+      <div id="cbody" hidden>
+        <textarea id="content" rows="3" maxlength="1000" placeholder="اكتب منشورك" aria-label="نص المنشور"></textarea>
+        <label for="photo">صورة أو فيديو ريلز (لحد 15 ميغا)</label>
+        <input id="photo" type="file" accept="image/*,video/mp4,video/webm,video/quicktime">
+        <button id="publish">نشر</button>
+      </div>
     </form>
     <form id="profile" class="card" hidden>
       <label for="pname">الاسم</label><input id="pname" maxlength="40" required>
@@ -79,9 +97,11 @@ label{display:block;font-size:14px;margin-bottom:4px}
       <button id="save">حفظ</button>
       <div id="blocked"></div>
     </form>
+    <div id="stories"></div>
     <div id="page"></div>
-    <button id="refresh" class="alt">تحديث</button>
+    
     <div id="feed"></div>
+    <nav id="nav"><button type="button" id="t-home" class="ico" aria-label="الرئيسية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg></button><button type="button" id="t-reels" class="ico alt" aria-label="ريلز"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M10 12l5 3-5 3z"/></svg></button><button type="button" id="me" class="ico alt" aria-label="حسابي"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button><button type="button" id="more" class="ico alt" aria-label="القائمة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></nav>
   </section>
 </main>
 <div id="viewer" role="dialog" aria-modal="true" hidden></div>
@@ -110,7 +130,8 @@ async function show(session) {
   $('page').textContent = '';
   $('composer').hidden = false;
   $('auth').hidden = !!user;
-  for (const id of ['app', 'logout', 'me']) $(id).hidden = !user;
+  for (const id of ['app', 'tools']) $(id).hidden = !user;
+  $('menu').hidden = true;
   $('profile').hidden = true;
   $('feed').textContent = '';
   if (!user) return;
@@ -150,6 +171,7 @@ function header(profile, when, id) {
   const info = el('div');
   info.append(btn(name, 'name', () => openPage(id)), el('div', 'meta', new Date(when).toLocaleString('ar-IQ')));
   av.onclick = () => openPage(id);
+  info.className = 'info';
   head.append(av, info);
   return head;
 }
@@ -201,7 +223,14 @@ const open = new Set();
 
 function postCard(p) {
   const card = el('article', 'card');
-  card.append(header(p.profiles, p.created_at, p.user_id));
+  const head = header(p.profiles, p.created_at, p.user_id);
+  const more = el('div', 'row');
+  more.hidden = true;
+  const dots = el('button', 'ico', '⋯');
+  dots.type = 'button'; dots.setAttribute('aria-label', 'خيارات المنشور');
+  dots.onclick = () => { more.hidden = !more.hidden; };
+  head.append(dots);
+  card.append(head, more);
   if (p.content) card.append(el('p', 'text', p.content));
   if (p.image_url) {
     const img = el('img', 'photo'); img.src = p.image_url; img.alt = 'صورة المنشور';
@@ -214,7 +243,7 @@ function postCard(p) {
   const liked = p.likes.some(l => l.user_id === user.id);
   const box = el('div');
   box.hidden = !open.has(p.id);
-  const bar = el('div', 'row');
+  const bar = el('div', 'actions');
   bar.append(
     btn((liked ? 'أعجبك ' : 'إعجاب ') + p.likes.length, liked ? 'link on' : 'link', async () => {
       if (liked) check(await db.from('likes').delete().eq('post_id', p.id).eq('user_id', user.id));
@@ -227,7 +256,7 @@ function postCard(p) {
     })
   );
   if (p.user_id === user.id) {
-    bar.append(btn('حذف', 'link bad', async () => {
+    more.append(btn('حذف', 'link bad', async () => {
       if (!confirm('تحذف المنشور؟')) return;
       check(await db.from('posts').delete().eq('id', p.id));
       await removeMedia(p.image_url);
@@ -235,7 +264,7 @@ function postCard(p) {
       await loadPosts();
     }));
   } else {
-    bar.append(
+    more.append(
       btn('إبلاغ', 'link bad', () => report({ post_id: p.id })),
       btn('حظر', 'link bad', () => block(p.user_id))
     );
@@ -345,7 +374,9 @@ async function setTab(name) {
   $('profile').hidden = true;
   $('page').textContent = '';
   $('feed').textContent = '';
-  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === name ? '' : 'alt';
+  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === name ? 'ico' : 'ico alt';
+  $('menu').hidden = true;
+  $('me').className = 'ico alt';
   $('composer').hidden = name === 'chat';
   $('refresh').hidden = name === 'chat';
   $('stories').hidden = name !== 'home';
@@ -354,21 +385,32 @@ async function setTab(name) {
   await loadPosts();
 }
 
+function avatar(url, name, cls) {
+  if (url) { const i = el('img', cls); i.src = url; i.alt = ''; return i; }
+  return el('div', cls, name.charAt(0));
+}
+
 async function loadStories() {
+  const me = check(await db.from('profiles').select('name,avatar_url').eq('id', user.id).single());
+  $('myav').replaceChildren(avatar(me.avatar_url, me.name, 'av'));
   const { data, error } = await db.from('stories')
-    .select('id,media_url,user_id,profiles!stories_user_id_fkey(name)')
+    .select('id,media_url,user_id,profiles!stories_user_id_fkey(name,avatar_url)')
     .gt('created_at', new Date(Date.now() - 864e5).toISOString())
     .order('created_at', { ascending: false });
   if (error) return say('ما تحملت الستوري: ' + error.message);
   const bar = $('stories');
   bar.textContent = '';
-  const add = el('button', '', '+ ستوري');
+  const add = el('button');
   add.type = 'button';
   add.onclick = () => $('storyfile').click();
+  add.append(avatar(me.avatar_url, me.name, 'mine'), el('div', 'plus', '+'), el('span', '', 'إنشاء قصة'));
   bar.append(add);
   for (const st of data) {
-    const name = st.profiles ? st.profiles.name : 'مستخدم';
-    bar.append(btn(name, 'alt', async () => openStory(st, name)));
+    const who = st.profiles || { name: 'مستخدم' };
+    const card = btn('', 'alt', async () => openStory(st, who.name));
+    const cover = el('img', 'cover'); cover.src = st.media_url; cover.alt = '';
+    card.append(cover, avatar(who.avatar_url, who.name, 'av ring'), el('span', '', who.name));
+    bar.append(card);
   }
 }
 
@@ -481,7 +523,7 @@ function setTabChat() {
   $('profile').hidden = true;
   $('page').textContent = '';
   $('feed').textContent = '';
-  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === 'chat' ? '' : 'alt';
+  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === 'chat' ? 'ico' : 'ico alt';
   for (const id of ['composer', 'refresh', 'stories']) $(id).hidden = true;
 }
 
@@ -542,11 +584,25 @@ $('composer').onsubmit = e => {
     if (file) row[video ? 'video_url' : 'image_url'] = video ? await uploadVideo(file) : await upload(file, 1280);
     check(await db.from('posts').insert(row));
     $('composer').reset();
+    $('cbody').hidden = true;
     await loadPosts();
   });
 };
 
-$('me').onclick = () => busy($('me'), () => openPage(user.id));
+$('me').onclick = () => busy($('me'), async () => {
+  await openPage(user.id);
+  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = 'ico alt';
+  $('me').className = 'ico';
+});
+$('pill').onclick = () => { $('cbody').hidden = false; $('content').focus(); };
+$('pick').onclick = () => { $('cbody').hidden = false; $('photo').click(); };
+$('new').onclick = () => busy($('new'), async () => { await setTab('home'); $('cbody').hidden = false; $('content').focus(); });
+$('search').onclick = () => busy($('search'), async () => {
+  await setTab('chat');
+  const find = $('page').querySelector('input');
+  if (find) find.focus();
+});
+$('more').onclick = () => { $('menu').hidden = !$('menu').hidden; window.scrollTo(0, 0); };
 
 $('profile').onsubmit = e => {
   e.preventDefault();
