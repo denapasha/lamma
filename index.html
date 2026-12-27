@@ -67,6 +67,9 @@ label{display:block;font-size:13px;margin-bottom:4px}
 .cover-img{display:block;width:calc(100% + 24px);margin:-12px -12px 0;height:160px;object-fit:cover;background:#3a3b3c}
 .big .av{margin-top:-48px;border:4px solid var(--card);position:relative}
 .three{display:flex;gap:6px}.three input{min-width:0}
+.picker{display:flex;justify-content:space-around;background:#3a3b3c;border-radius:28px;padding:4px;margin:6px 0}
+.picker button{width:46px;height:46px;padding:0;margin:0;background:none;border-radius:50%;font-size:28px}
+.picker button.on{background:#0f766e}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -265,6 +268,21 @@ function editInPlace(node, value, max, save) {
   input.focus();
 }
 
+const REACTIONS = { like: ['👍', 'إعجاب'], love: ['❤️', 'أحببته'], haha: ['😂', 'أضحكني'], wow: ['😮', 'واو'], sad: ['😢', 'أحزنني'], angry: ['😡', 'أغضبني'] };
+
+function picker(current, choose) {
+  const row = el('div', 'picker');
+  for (const [kind, [icon, label]] of Object.entries(REACTIONS)) {
+    const b = btn(icon, kind === current ? 'on' : '', () => choose(kind === current ? null : kind));
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-pressed', kind === current);
+    row.append(b);
+  }
+  return row;
+}
+
+const icons = list => [...new Set(list.map(r => REACTIONS[r.kind || 'like'][0]))].join('');
+
 const open = new Set();
 
 function postCard(p) {
@@ -288,16 +306,19 @@ function postCard(p) {
     const v = el('video', 'photo'); v.src = p.video_url; v.controls = true; v.playsInline = true; v.preload = 'metadata';
     card.append(v);
   }
-  const liked = p.likes.some(l => l.user_id === user.id);
+  const own = p.likes.find(l => l.user_id === user.id);
+  const mine = own ? own.kind || 'like' : null;
+  const choices = picker(mine, async kind => {
+    if (own) check(await db.from('likes').delete().eq('post_id', p.id).eq('user_id', user.id));
+    if (kind) check(await db.from('likes').insert({ post_id: p.id, kind }));
+    await loadPosts();
+  });
+  choices.hidden = true;
   const box = el('div');
   box.hidden = !open.has(p.id);
   const bar = el('div', 'actions');
   bar.append(
-    btn((liked ? 'أعجبك ' : 'إعجاب ') + p.likes.length, liked ? 'link on' : 'link', async () => {
-      if (liked) check(await db.from('likes').delete().eq('post_id', p.id).eq('user_id', user.id));
-      else check(await db.from('likes').insert({ post_id: p.id }));
-      await loadPosts();
-    }),
+    btn(mine ? REACTIONS[mine].join(' ') : '👍 إعجاب', mine ? 'link on' : 'link', async () => { choices.hidden = !choices.hidden; }),
     btn('تعليقات ' + p.comments.length, 'link', async () => {
       box.hidden = !box.hidden;
       if (box.hidden) open.delete(p.id); else open.add(p.id);
@@ -379,7 +400,8 @@ function postCard(p) {
     });
   };
   box.append(form);
-  card.append(bar, box);
+  if (p.likes.length) card.append(el('div', 'meta', icons(p.likes) + ' ' + p.likes.length));
+  card.append(choices, bar, box);
   return card;
 }
 
@@ -391,7 +413,7 @@ async function loadPosts() {
   const gid = group;
   const one = single;
   let query = db.from('posts')
-    .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
+    .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id,kind),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
   if (one) query = query.eq('id', one);
   else if (gid) query = query.eq('group_id', gid);
   else {
@@ -509,7 +531,8 @@ async function loadStories() {
   }
 }
 
-function openStory(st, name) {
+async function openStory(st, name) {
+  const reactions = check(await db.from('story_reactions').select('user_id,kind,profiles!story_reactions_user_id_fkey(name)').eq('story_id', st.id));
   const v = $('viewer');
   v.textContent = '';
   const img = el('img'); img.src = st.media_url; img.alt = 'ستوري ' + name;
@@ -523,6 +546,17 @@ function openStory(st, name) {
         })
       : btn('إبلاغ', 'alt', () => report({ story_id: st.id })),
     btn('إغلاق', '', async () => close()));
+  if (st.user_id === user.id) {
+    const who = reactions.map(r => REACTIONS[r.kind][0] + ' ' + (r.profiles ? r.profiles.name : 'مستخدم'));
+    img.after(el('div', 'text', who.length ? who.join('، ') : 'ماكو تفاعل بعد'));
+  } else {
+    const own = reactions.find(r => r.user_id === user.id);
+    img.after(picker(own ? own.kind : null, async kind => {
+      if (own) check(await db.from('story_reactions').delete().eq('story_id', st.id).eq('user_id', user.id));
+      if (kind) check(await db.from('story_reactions').insert({ story_id: st.id, kind }));
+      await openStory(st, name);
+    }));
+  }
   v.hidden = false;
 }
 
