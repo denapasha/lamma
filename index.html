@@ -33,6 +33,14 @@ button:disabled{opacity:.6}
 .comment p{margin:4px 0}
 button.name{width:auto;border:0;background:none;color:#16211f;padding:0;margin:0;text-align:start}
 .big{text-align:center}.big .av{width:96px;height:96px;font-size:36px;margin:auto}
+#nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+#stories{display:flex;gap:10px;overflow-x:auto;margin-bottom:10px}
+#stories button{width:auto;flex:none;margin:0}
+#viewer{position:fixed;inset:0;background:#000;color:#fff;z-index:5;display:flex;flex-direction:column;justify-content:center;padding:16px;gap:10px}
+#viewer img{max-width:100%;max-height:70vh;margin:auto}
+video.photo{max-height:75vh;background:#000}
+.bubble{background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:6px;max-width:80%}
+.bubble.mine{background:#cdebe5;margin-inline-start:auto}
 label{display:block;font-size:14px;margin-bottom:4px}
 [hidden]{display:none!important}
 </style>
@@ -51,10 +59,17 @@ label{display:block;font-size:14px;margin-bottom:4px}
   </form>
 
   <section id="app" hidden>
+    <nav id="nav">
+      <button type="button" id="t-home">الرئيسية</button>
+      <button type="button" id="t-reels" class="alt">ريلز</button>
+      <button type="button" id="t-chat" class="alt">الرسائل</button>
+    </nav>
+    <div id="stories"></div>
+    <input id="storyfile" type="file" accept="image/*" hidden>
     <form id="composer" class="card">
       <textarea id="content" rows="3" maxlength="1000" placeholder="شنو ببالك؟"></textarea>
-      <label for="photo">صورة (اختياري)</label>
-      <input id="photo" type="file" accept="image/*">
+      <label for="photo">صورة أو فيديو ريلز (لحد 15 ميغا)</label>
+      <input id="photo" type="file" accept="image/*,video/mp4,video/webm,video/quicktime">
       <button id="publish">نشر</button>
     </form>
     <form id="profile" class="card" hidden>
@@ -69,6 +84,7 @@ label{display:block;font-size:14px;margin-bottom:4px}
     <div id="feed"></div>
   </section>
 </main>
+<div id="viewer" role="dialog" aria-modal="true" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -81,10 +97,15 @@ const db = window.supabase.createClient(
 );
 let user = null;
 let viewing = null;
+let tab = 'home';
+let timer = null;
 
 async function show(session) {
   user = session ? session.user : null;
   viewing = null;
+  stopChat();
+  $('viewer').hidden = true;
+  $('stories').textContent = '';
   $('page').before($('profile'));
   $('page').textContent = '';
   $('composer').hidden = false;
@@ -97,7 +118,7 @@ async function show(session) {
   const { error } = await db.from('profiles')
     .upsert({ id: user.id, name }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) return say('خطأ بالملف الشخصي: ' + error.message);
-  loadPosts();
+  setTab('home');
 }
 
 function el(tag, cls, text) {
@@ -147,8 +168,19 @@ async function upload(file, max) {
   return db.storage.from('images').getPublicUrl(path).data.publicUrl;
 }
 
-async function removeImage(url) {
-  if (url) await db.storage.from('images').remove([url.split('/public/images/')[1]]);
+async function uploadVideo(file) {
+  const types = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+  if (!types[file.type]) throw new Error('نوع الفيديو غير مدعوم');
+  if (file.size > 15 * 1024 * 1024) throw new Error('الفيديو أكبر من 15 ميغا');
+  const path = user.id + '/' + Date.now() + '.' + types[file.type];
+  check(await db.storage.from('videos').upload(path, file, { contentType: file.type }));
+  return db.storage.from('videos').getPublicUrl(path).data.publicUrl;
+}
+
+async function removeMedia(url) {
+  if (!url) return;
+  const [bucket, ...rest] = url.split('/public/')[1].split('/');
+  await db.storage.from(bucket).remove([rest.join('/')]);
 }
 
 async function report(target) {
@@ -162,7 +194,7 @@ async function block(id) {
   if (!confirm('تحظر هذا المستخدم؟ ما راح تشوفون منشورات بعض.')) return;
   const { error } = await db.from('blocks').insert({ blocked_id: id });
   if (error && error.code !== '23505') throw error;
-  await loadPosts();
+  if (tab === 'chat') await setTab('chat'); else await loadPosts();
 }
 
 const open = new Set();
@@ -174,6 +206,10 @@ function postCard(p) {
   if (p.image_url) {
     const img = el('img', 'photo'); img.src = p.image_url; img.alt = 'صورة المنشور';
     card.append(img);
+  }
+  if (p.video_url) {
+    const v = el('video', 'photo'); v.src = p.video_url; v.controls = true; v.playsInline = true; v.preload = 'metadata';
+    card.append(v);
   }
   const liked = p.likes.some(l => l.user_id === user.id);
   const box = el('div');
@@ -194,7 +230,8 @@ function postCard(p) {
     bar.append(btn('حذف', 'link bad', async () => {
       if (!confirm('تحذف المنشور؟')) return;
       check(await db.from('posts').delete().eq('id', p.id));
-      await removeImage(p.image_url);
+      await removeMedia(p.image_url);
+      await removeMedia(p.video_url);
       await loadPosts();
     }));
   } else {
@@ -245,12 +282,15 @@ function postCard(p) {
 }
 
 async function loadPosts() {
+  if (tab === 'chat' && !viewing) return;
   const who = viewing;
+  const at = tab;
   let query = db.from('posts')
-    .select('id,content,image_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
+    .select('id,content,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id),comments(id,content,created_at,user_id,profiles!comments_user_id_fkey(name))');
   if (who) query = query.eq('user_id', who);
+  else if (at === 'reels') query = query.not('video_url', 'is', null);
   const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
-  if (who !== viewing) return;
+  if (who !== viewing || at !== tab) return;
   if (error) return say('ما تحملت المنشورات: ' + error.message);
   const feed = $('feed');
   feed.textContent = '';
@@ -259,7 +299,9 @@ async function loadPosts() {
 }
 
 async function openPage(id) {
+  if (!id) return setTab(tab);
   say('');
+  stopChat();
   viewing = id;
   const page = $('page');
   const form = $('profile');
@@ -267,7 +309,9 @@ async function openPage(id) {
   page.textContent = '';
   $('feed').textContent = '';
   $('profile').hidden = true;
-  $('composer').hidden = !!id;
+  $('composer').hidden = true;
+  $('stories').hidden = true;
+  $('refresh').hidden = false;
   if (id) {
     const who = check(await db.from('profiles').select('name,bio,avatar_url').eq('id', id).single());
     if (viewing !== id) return;
@@ -280,13 +324,165 @@ async function openPage(id) {
       $('profile').hidden = !$('profile').hidden;
       if (!$('profile').hidden) await loadProfile();
     }));
-    else card.append(btn('حظر', 'link bad', async () => { await block(id); }));
-    card.append(btn('رجوع للرئيسية', '', () => openPage(null)));
+    else card.append(
+      btn('مراسلة', '', () => openChat(id, who.name)),
+      btn('حظر', 'link bad', () => block(id)));
+    card.append(btn('رجوع', 'alt', () => openPage(null)));
     page.textContent = '';
     page.append(card, $('profile'));
   }
   window.scrollTo(0, 0);
   await loadPosts();
+}
+
+function stopChat() { clearInterval(timer); timer = null; }
+
+async function setTab(name) {
+  stopChat();
+  tab = name;
+  viewing = null;
+  $('page').before($('profile'));
+  $('profile').hidden = true;
+  $('page').textContent = '';
+  $('feed').textContent = '';
+  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === name ? '' : 'alt';
+  $('composer').hidden = name === 'chat';
+  $('refresh').hidden = name === 'chat';
+  $('stories').hidden = name !== 'home';
+  if (name === 'chat') return showInbox();
+  if (name === 'home') await loadStories();
+  await loadPosts();
+}
+
+async function loadStories() {
+  const { data, error } = await db.from('stories')
+    .select('id,media_url,user_id,profiles!stories_user_id_fkey(name)')
+    .gt('created_at', new Date(Date.now() - 864e5).toISOString())
+    .order('created_at', { ascending: false });
+  if (error) return say('ما تحملت الستوري: ' + error.message);
+  const bar = $('stories');
+  bar.textContent = '';
+  const add = el('button', '', '+ ستوري');
+  add.type = 'button';
+  add.onclick = () => $('storyfile').click();
+  bar.append(add);
+  for (const st of data) {
+    const name = st.profiles ? st.profiles.name : 'مستخدم';
+    bar.append(btn(name, 'alt', async () => openStory(st, name)));
+  }
+}
+
+function openStory(st, name) {
+  const v = $('viewer');
+  v.textContent = '';
+  const img = el('img'); img.src = st.media_url; img.alt = 'ستوري ' + name;
+  const close = () => { v.hidden = true; };
+  v.append(el('strong', '', name), img,
+    st.user_id === user.id
+      ? btn('حذف الستوري', 'alt', async () => {
+          check(await db.from('stories').delete().eq('id', st.id));
+          await removeMedia(st.media_url);
+          close(); await loadStories();
+        })
+      : btn('إبلاغ', 'alt', () => report({ story_id: st.id })),
+    btn('إغلاق', '', async () => close()));
+  v.hidden = false;
+}
+
+async function showInbox() {
+  const at = () => tab === 'chat' && !viewing && !timer;
+  const rows = check(await db.from('messages')
+    .select('content,sender_id,receiver_id,sender:profiles!messages_sender_id_fkey(name),receiver:profiles!messages_receiver_id_fkey(name)')
+    .order('created_at', { ascending: false }).limit(200));
+  if (!at()) return;
+  const page = $('page');
+  page.textContent = '';
+  const find = el('input'); find.placeholder = 'دوّر على شخص بالاسم'; find.setAttribute('aria-label', 'بحث بالاسم');
+  const found = el('div');
+  const form = el('form', 'card');
+  const go = el('button', 'alt', 'بحث');
+  form.append(find, go, found);
+  form.onsubmit = e => {
+    e.preventDefault();
+    busy(go, async () => {
+      const q = find.value.trim();
+      if (!q) return;
+      const list = check(await db.from('profiles').select('id,name').ilike('name', '%' + q + '%').neq('id', user.id).limit(10));
+      found.textContent = '';
+      if (!list.length) found.append(el('p', 'meta', 'ما لگيت أحد'));
+      for (const p of list) found.append(btn(p.name, 'alt', () => openChat(p.id, p.name)));
+    });
+  };
+  page.append(form);
+  const seen = new Set();
+  for (const m of rows) {
+    const mine = m.sender_id === user.id;
+    const other = mine ? m.receiver_id : m.sender_id;
+    if (seen.has(other)) continue;
+    seen.add(other);
+    const person = mine ? m.receiver : m.sender;
+    const name = person ? person.name : 'مستخدم';
+    const card = el('div', 'card');
+    card.append(btn(name, 'name', () => openChat(other, name)), el('div', 'meta', (mine ? 'أنت: ' : '') + m.content.slice(0, 60)));
+    page.append(card);
+  }
+}
+
+async function openChat(other, name) {
+  await setTabChat();
+  const page = $('page');
+  const list = el('div');
+  const input = el('input'); input.placeholder = 'اكتب رسالة'; input.maxLength = 1000; input.setAttribute('aria-label', 'رسالة');
+  const send = el('button', '', 'إرسال');
+  const form = el('form', 'card');
+  form.append(input, send);
+  page.append(btn('رجوع للرسائل', 'alt', () => setTab('chat')), el('h2', '', name), list, form);
+  let last = '';
+  let mine;
+  const refresh = async () => {
+    const { data, error } = await db.from('messages').select('id,content,sender_id,created_at')
+      .or(`and(sender_id.eq.${user.id},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${user.id})`)
+      .order('created_at', { ascending: false }).limit(100);
+    if (timer !== mine) return;
+    if (error) return say(error.message);
+    const key = data.map(m => m.id).join();
+    if (key === last) return;
+    last = key;
+    list.textContent = '';
+    for (const m of data.reverse()) {
+      const own = m.sender_id === user.id;
+      const b = el('div', own ? 'bubble mine' : 'bubble');
+      b.append(el('div', 'text', m.content), el('div', 'meta', new Date(m.created_at).toLocaleTimeString('ar-IQ')),
+        own ? btn('حذف', 'link bad', async () => { check(await db.from('messages').delete().eq('id', m.id)); await refresh(); })
+            : btn('إبلاغ', 'link bad', () => report({ message_id: m.id })));
+      list.append(b);
+    }
+    form.scrollIntoView({ block: 'end' });
+  };
+  form.onsubmit = e => {
+    e.preventDefault();
+    const content = input.value.trim();
+    if (!content) return;
+    busy(send, async () => {
+      check(await db.from('messages').insert({ receiver_id: other, content }));
+      input.value = '';
+      await refresh();
+    });
+  };
+  mine = timer = setInterval(refresh, 4000);
+  await refresh();
+}
+
+function setTabChat() {
+  stopChat();
+  tab = 'chat';
+  viewing = null;
+  $('page').before($('profile'));
+  $('profile').hidden = true;
+  $('page').textContent = '';
+  $('feed').textContent = '';
+  for (const t of ['home', 'reels', 'chat']) $('t-' + t).className = t === 'chat' ? '' : 'alt';
+  for (const id of ['composer', 'refresh', 'stories']) $(id).hidden = true;
 }
 
 async function loadProfile() {
@@ -341,8 +537,10 @@ $('composer').onsubmit = e => {
   const file = $('photo').files[0];
   if (!content && !file) return say('اكتب شي أو اختار صورة');
   busy($('publish'), async () => {
-    const image_url = file ? await upload(file, 1280) : null;
-    check(await db.from('posts').insert({ content, image_url }));
+    const video = file && file.type.startsWith('video/');
+    const row = { content };
+    if (file) row[video ? 'video_url' : 'image_url'] = video ? await uploadVideo(file) : await upload(file, 1280);
+    check(await db.from('posts').insert(row));
     $('composer').reset();
     await loadPosts();
   });
@@ -364,7 +562,22 @@ $('profile').onsubmit = e => {
   });
 };
 
-$('refresh').onclick = () => busy($('refresh'), loadPosts);
+$('refresh').onclick = () => busy($('refresh'), async () => {
+  if (tab === 'home' && !viewing) await loadStories();
+  await loadPosts();
+});
+for (const t of ['home', 'reels', 'chat']) $('t-' + t).onclick = () => busy($('t-' + t), () => setTab(t));
+$('storyfile').onchange = async () => {
+  const file = $('storyfile').files[0];
+  if (!file) return;
+  say('جاري رفع الستوري...');
+  try {
+    check(await db.from('stories').insert({ media_url: await upload(file, 1280) }));
+    say('');
+    await loadStories();
+  } catch (e) { say('خطأ: ' + e.message); }
+  $('storyfile').value = '';
+};
 $('logout').onclick = () => db.auth.signOut();
 
 let shown;
