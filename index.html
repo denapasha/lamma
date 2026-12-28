@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-a6X7WrJvAXTih8d17mVfw3CbMTGQkflg2DbTTRIneaY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#242526">
+<meta name="theme-color" content="#db4437">
 <title>دندنة شات</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -83,6 +83,41 @@ label{display:block;font-size:13px;margin-bottom:4px}
 .suggest button{width:auto}
 audio{display:block;width:240px;max-width:100%;margin:4px 0}
 [hidden]{display:none!important}
+/* classic-plus theme */
+:root{--bg:#e5e5e5;--card:#fff;--text:#262626;--mute:#6b6b6b;--line:#e3e3e3;--accent:#db4437}
+body{color-scheme:light}
+button{color:#fff;border-radius:3px}
+input,textarea{background:#fff;border-radius:3px}
+button.alt{background:#f1f1f1;color:#333;border:1px solid #dcdcdc}
+.top{background:#db4437;box-shadow:0 2px 5px #0004}
+.top h1{color:#fff}
+.top .ico,.top .ico.alt{color:#fff}
+.top #t-chat:not(.alt){color:#fff;background:#0003;border-radius:50%}
+#badge{background:#fff;color:#db4437}
+#new{position:fixed;bottom:76px;inset-inline-end:max(16px,calc(50% - 244px));width:58px!important;height:58px;border-radius:50%;background:#db4437;box-shadow:0 3px 8px #0006;z-index:4}
+.top #new{color:#fff}
+.ico{color:#555;border:0}.ico.alt{color:#8a8a8a;border:0}
+#nav{box-shadow:0 -1px 4px #0002}
+.card{margin:8px;border-radius:3px;box-shadow:0 1px 3px #0003}
+h2{color:#333}
+.photo{width:calc(100% + 24px)}
+.av{background:#db4437}
+.link{color:#666}.link.on{color:#db4437}.link.bad{color:#c5221f}.item.bad{color:#c5221f}
+.item{color:#262626}
+button.name{color:#262626}
+.actions .link{border:1px solid var(--line);border-radius:3px;margin:4px 3px 0}
+.actions{border-top:0}
+#stories{margin:8px;border-radius:3px;box-shadow:0 1px 3px #0003}
+#stories button{background:#777;color:#fff}
+#stories .plus{color:#fff}
+#stories .mine{background:#9e9e9e}
+.bubble{background:#fff;box-shadow:0 1px 2px #0003}
+.bubble.mine{background:#fce1de}
+.picker{background:#f1f1f1}.picker button.on{background:#f8c9c4}
+.text .tag{color:#3367d6;background:none}
+.note.new{background:#fdecea}
+.cover-img{background:#9e9e9e}
+#msg{background:#323232}
 #splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1e1b4b;color:#fff;animation:sp-out .5s 2.7s ease-in forwards}
 #splash div{font-weight:800;text-align:center}
 #splash svg{width:130px;height:130px;border-radius:32px;animation:sp-pop .7s cubic-bezier(.2,1.6,.4,1) both;box-shadow:0 10px 40px #6366f180}
