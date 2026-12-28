@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-7AFcIvatvFVpu25/hhcXgAiEagQF9Q0nQatbu9oDoqY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-3GOuuXsjNR8puG60ET1g1e3rFpHRJPx5/Ry0tz9thO0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#db4437">
@@ -167,6 +167,7 @@ html,body{overscroll-behavior-y:contain}
       <button type="button" id="install" class="alt">📲 تثبيت التطبيق</button>
 <button type="button" id="m-groups" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2 21c0-4 3-6 7-6s7 2 7 6M17 5a4 4 0 0 1 0 7M18 15c2 1 4 3 4 6"/></svg>المجموعات</button>
       <button type="button" id="m-privacy" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4"/></svg>الخصوصية: المحظورين</button>
+      <button type="button" id="m-sound" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg><span id="soundlabel">صوت الإشعارات</span></button>
       <button type="button" id="refresh" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>تحديث</button>
       <button type="button" id="logout" class="item bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4v16h6M15 8l4 4-4 4M9 12h10"/></svg>تسجيل الخروج</button>
       <form id="account" hidden>
@@ -232,6 +233,7 @@ const isMod = () => myRole === 'admin' || myRole === 'mod';
 async function show(session) {
   user = session ? session.user : null;
   viewing = null;
+  lastNote = null;
   stopChat();
   $('viewer').hidden = true;
   $('stories').textContent = '';
@@ -511,12 +513,58 @@ function setBadge(n) {
   $('badge').hidden = !n;
 }
 
+// صوت الإشعارات (نغمة يولدها المتصفح، بدون ملف صوت)
+let soundOn = true, audio = null, lastDing = 0, lastNote = null;
+try { soundOn = localStorage.getItem('sound') !== 'off'; } catch (e) {}
+const soundLabel = () => { $('soundlabel').textContent = 'صوت الإشعارات: ' + (soundOn ? 'شغال' : 'مطفي'); };
+soundLabel();
+
+// المتصفح ما يشغل صوت إلا بعد أول لمسة
+function unlockAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audio = audio || new Ctx();
+  if (audio.state !== 'running') audio.resume().catch(() => {});
+}
+addEventListener('click', unlockAudio);
+addEventListener('touchend', unlockAudio);
+
+function ding() {
+  if (!soundOn || !audio || audio.state !== 'running' || Date.now() - lastDing < 5000) return;
+  lastDing = Date.now();
+  [880, 1320].forEach((freq, i) => {
+    const osc = audio.createOscillator(), vol = audio.createGain(), at = audio.currentTime + i * 0.15;
+    osc.frequency.value = freq;
+    vol.gain.setValueAtTime(0.35, at);
+    vol.gain.exponentialRampToValueAtTime(0.001, at + 0.35);
+    osc.connect(vol).connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + 0.35);
+  });
+  if (navigator.vibrate) navigator.vibrate(150);
+}
+
+$('m-sound').onclick = async () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem('sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  soundLabel();
+  if (!soundOn) return;
+  unlockAudio();
+  if (audio) await audio.resume();
+  lastDing = 0;
+  ding();
+};
+
 async function checkNotes() {
   if (!user || document.hidden) return;
-  const { data, error } = await db.from('notifications').select('id').eq('read', false).limit(100);
+  const { data, error } = await db.from('notifications').select('id').eq('read', false).order('id', { ascending: false }).limit(100);
   setBadge(error ? 0 : data.length);
+  if (error) return;
+  const newest = data.length ? data[0].id : 0;
+  if (lastNote !== null && newest > lastNote) ding();
+  lastNote = Math.max(lastNote || 0, newest);
 }
-setInterval(checkNotes, 20000);
+setInterval(checkNotes, 10000);
 document.addEventListener('visibilitychange', checkNotes);
 
 async function showNotes() {
@@ -940,6 +988,7 @@ async function openChat(other, name) {
   const made = new Map();
   page.append(btn('رجوع للرسائل', 'alt', () => setTab('chat')), title, list, form);
   let last = '';
+  let loaded = false;
   let mine;
   const refresh = async () => {
     const { data, error } = await db.from('messages').select('id,content,audio_path,sender_id,created_at')
@@ -947,9 +996,12 @@ async function openChat(other, name) {
       .order('created_at', { ascending: false }).limit(100);
     if (timer !== mine) return;
     if (error) return say(error.message);
+    const arrived = loaded && data.some(m => m.sender_id !== user.id && !made.has(m.id));
+    loaded = true;
     const key = data.map(m => m.id).join();
     if (key === last) return;
     last = key;
+    if (arrived) ding();
     db.from('notifications').update({ read: true }).eq('actor_id', other).eq('type', 'message').eq('read', false).then(checkNotes);
     const nodes = data.reverse().map(m => {
       if (made.has(m.id)) return made.get(m.id);
