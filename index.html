@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-9kZWI69AyM0/wpk2ZBrWcfdVfqqS7HcrLtCqyYFXY0U='; style-src 'unsafe-inline'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-9kZWI69AyM0/wpk2ZBrWcfdVfqqS7HcrLtCqyYFXY0U='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#242526">
@@ -10,6 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&display=swap">
 <style>
 *{box-sizing:border-box}
 :root{--bg:#18191a;--card:#242526;--text:#e4e6eb;--mute:#b0b3b8;--line:#3e4042;--accent:#2dd4bf}
@@ -75,23 +76,28 @@ label{display:block;font-size:13px;margin-bottom:4px}
 .picker button.on{background:#0f766e}
 audio{display:block;width:240px;max-width:100%;margin:4px 0}
 [hidden]{display:none!important}
-#splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;perspective:700px;background:radial-gradient(circle at 50% 45%,#115e59,#0b1f24 70%);color:#fff;animation:sp-out .5s 2.5s ease-in forwards}
-#splash div{font-weight:800;text-align:center;opacity:0;animation:sp-in .7s cubic-bezier(.2,.8,.2,1) forwards}
-#splash .l1{font-size:40px}
-#splash .l2{font-size:24px;color:#fbbf24;animation-name:sp-side;animation-delay:.45s}
-#splash .l3{font-size:56px;color:#2dd4bf;text-shadow:0 2px 0 #0f766e,0 4px 0 #0f766e,0 6px 0 #134e4a,0 14px 24px #000;animation-name:sp-big;animation-delay:.9s;animation-duration:.9s}
-#splash i{position:absolute;width:260px;height:260px;border:2px solid #2dd4bf55;border-radius:50%;animation:sp-ring 1.6s linear infinite}
-#splash i+i{width:340px;height:340px;border-color:#fbbf2444;animation-duration:2.1s;animation-direction:reverse}
-@keyframes sp-in{from{opacity:0;transform:translateZ(-900px) rotateX(120deg) rotateZ(-30deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
-@keyframes sp-side{from{opacity:0;transform:translateX(-120vw) rotateY(180deg) scale(2.5);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
-@keyframes sp-big{0%{opacity:0;transform:translateZ(500px) rotateY(-360deg) rotateX(60deg) scale(.1);filter:blur(12px)}70%{opacity:1;transform:translateZ(60px) rotateY(12deg);filter:none}100%{opacity:1;transform:none}}
-@keyframes sp-ring{from{transform:rotateX(70deg) rotateY(0) rotateZ(0)}to{transform:rotateX(70deg) rotateY(360deg) rotateZ(360deg)}}
-@keyframes sp-out{to{opacity:0;transform:scale(1.6);filter:blur(10px);visibility:hidden}}
-@media (prefers-reduced-motion:reduce){#splash div{animation:none;opacity:1}#splash i{animation:none}#splash{animation:sp-out .1s 1.5s forwards}}
+#splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1e1b4b;color:#fff;animation:sp-out .5s 2.7s ease-in forwards}
+#splash div{font-weight:800;text-align:center}
+#splash svg{width:130px;height:130px;border-radius:32px;animation:sp-pop .7s cubic-bezier(.2,1.6,.4,1) both;box-shadow:0 10px 40px #6366f180}
+.top h1,#splash .l1,#splash .l3{font-family:Lalezar,system-ui,sans-serif;font-weight:400!important}
+#splash .l1{font-size:32px;opacity:0;animation:sp-up .6s forwards}
+#splash .wave{display:flex;gap:6px;align-items:center;height:70px;direction:ltr}
+#splash i{width:6px;height:64px;border-radius:4px;background:#2dd4bf;animation:sp-wave .5s ease-in-out infinite alternate}
+#splash i:nth-child(3n){background:#fbbf24;animation-delay:-.3s}
+#splash i:nth-child(3n+1){animation-delay:-.6s}
+#splash i:nth-child(4n){animation-duration:.38s}
+#splash i:first-child,#splash i:last-child{height:28px}
+#splash i:nth-child(2),#splash i:nth-last-child(2){height:44px}
+#splash .l3{font-size:52px;color:#2dd4bf;opacity:0;animation:sp-pop .7s .5s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes sp-wave{from{transform:scaleY(.12)}to{transform:scaleY(1)}}
+@keyframes sp-up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+@keyframes sp-pop{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:none}}
+@keyframes sp-out{to{opacity:0;transform:scale(1.2);visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#splash div,#splash i{animation:none;opacity:1}#splash{animation:sp-out .1s 1.5s forwards}}
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><i></i><i></i><div class="l1">أهلاً بك</div><div class="l2">بتطبيق</div><div class="l3">دندنة شات</div></div>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100"><defs><linearGradient id="lg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#06b6d4"/><stop offset=".55" stop-color="#6366f1"/><stop offset="1" stop-color="#d946ef"/></linearGradient></defs><rect width="100" height="100" fill="url(#lg)"/><path d="M50 18c20 0 33 13 33 29S70 76 50 76c-4 0-8 0-11-1L22 84l5-17c-7-5-10-12-10-20 0-16 13-29 33-29z" fill="#fff"/><path d="M52 29c2 10 14 14 14 25a16 16 0 0 1-32 0c0-7 4-11 7-14 0 5 2 8 5 8 5 0 3-11 6-19z" fill="#f97316"/></svg><div class="l1">أهلاً بك بتطبيق</div><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="l3">دندنة شات</div></div>
 <main>
   <div class="top"><h1>دندنة شات</h1><div class="row" id="tools" hidden><button type="button" id="new" class="ico" aria-label="منشور جديد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 8v8M8 12h8"/></svg></button><button type="button" id="search" class="ico" aria-label="بحث"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l4 4"/></svg></button><button type="button" id="t-chat" class="ico alt" aria-label="الرسائل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l1.5-4A8 8 0 1 1 9 18.500z"/></svg></button></div></div>
   <div id="msg" role="alert"></div>
