@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-a6X7WrJvAXTih8d17mVfw3CbMTGQkflg2DbTTRIneaY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-6dWnJXtlb5S3JzMMCPk8AA1bTDRFM2jHA3//ZY8Btew='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#db4437">
@@ -118,6 +118,8 @@ button.name{color:#262626}
 .note.new{background:#fdecea}
 .cover-img{background:#9e9e9e}
 #msg{background:#323232}
+.sheet{position:fixed;inset:0;z-index:8;background:#0009;display:flex;align-items:center;justify-content:center;padding:12px}
+.sheet .card{width:100%;max-width:420px}
 #splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1e1b4b;color:#fff;animation:sp-out .5s 2.7s ease-in forwards}
 #splash div{font-weight:800;text-align:center}
 #splash svg{width:130px;height:130px;border-radius:32px;animation:sp-pop .7s cubic-bezier(.2,1.6,.4,1) both;box-shadow:0 10px 40px #6366f180}
@@ -150,6 +152,7 @@ button.name{color:#262626}
     <input id="password" type="password" placeholder="كلمة السر" required autocomplete="current-password" dir="ltr">
     <button id="login">تسجيل الدخول</button>
     <button id="signup" type="button" class="alt">إنشاء حساب جديد</button>
+    <button id="install2" type="button" class="alt">📲 تثبيت التطبيق</button>
   </form>
 
   <section id="app" hidden>
@@ -1239,10 +1242,30 @@ $('storyfile').onchange = async () => {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 let installer = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
-$('install').onclick = () => busy($('install'), async () => {
+function installHelp(lines) {
+  const sheet = el('div', 'sheet');
+  const card = el('div', 'card');
+  card.append(el('h2', '', 'تثبيت دندنة شات'), ...lines.map(t => el('p', 'text', t)),
+    btn('تمام', '', async () => sheet.remove()));
+  sheet.append(card);
+  document.body.append(sheet);
+}
+
+async function installApp() {
+  const ua = navigator.userAgent;
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return installHelp(['التطبيق منصب وشغال ✅']);
   if (installer) { await installer.prompt(); installer = null; return; }
-  alert('إذا التطبيق مو منصب:\nأندرويد: Chrome ← الثلاث نقاط ← تثبيت التطبيق أو الإضافة للشاشة الرئيسية\nآيفون: Safari ← زر المشاركة ← إضافة إلى الشاشة الرئيسية\nحاسبة: Chrome أو Edge ← أيقونة التثبيت بشريط العنوان');
-});
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+    return installHelp(['آيفون ما يسمح بالتحميل التلقائي، بس هي 3 ضغطات:', '1. افتح الرابط بـ Safari', '2. اضغط زر المشاركة ⬆️', '3. اختار «إضافة إلى الشاشة الرئيسية» ثم «إضافة»']);
+  }
+  if (/Android/.test(ua) && /FBAN|FBAV|Instagram|BytedanceWebview|musical_ly|; wv\)/.test(ua)) {
+    location.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
+    return;
+  }
+  installHelp(['بـ Chrome اضغط الثلاث نقاط ⋮ فوك', 'واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»', 'إذا هو منصب من قبل، تلكاه ويا تطبيقاتك.']);
+}
+$('install').onclick = () => busy($('install'), installApp);
+$('install2').onclick = () => busy($('install2'), installApp);
 $('bell').onclick = () => busy($('bell'), showNotes);
 $('logout').onclick = () => db.auth.signOut();
 
