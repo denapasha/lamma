@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-6dWnJXtlb5S3JzMMCPk8AA1bTDRFM2jHA3//ZY8Btew='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-TSJtfL4ilfksFxG3KW8p6+S3nvG2iIzODeIrE9VuABA='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#db4437">
@@ -499,7 +499,8 @@ function commentForm(postId, parent, prefill) {
 }
 
 const NOTES = { message: 'دزلك رسالة', comment: 'علّق على منشورك', reply: 'رد على تعليقك', mention: 'سوالك تاك',
-  post_like: 'تفاعل ويا منشورك', comment_like: 'أعجبه تعليقك', story_like: 'تفاعل ويا قصتك' };
+  post_like: 'تفاعل ويا منشورك', comment_like: 'أعجبه تعليقك', story_like: 'تفاعل ويا قصتك',
+  friend_request: 'دزلك طلب صداقة', friend_accept: 'قبل طلب صداقتك' };
 
 function setBadge(n) {
   $('badge').textContent = n > 99 ? '99+' : n;
@@ -530,6 +531,7 @@ async function showNotes() {
     const card = el('div', n.read ? 'card note' : 'card note new');
     card.append(btn(name + ' ' + (NOTES[n.type] || ''), 'name', async () => {
       if (n.type === 'message') return openChat(n.actor_id, name);
+      if (n.type.startsWith('friend_')) return openPage(n.actor_id);
       if (!n.post_id) return setTab('home');
       open.add(n.post_id);
       await openPost(n.post_id);
@@ -701,6 +703,32 @@ async function loadPosts() {
   for (const p of data) feed.append(postCard(p));
 }
 
+function friendButton(id) {
+  const box = el('div');
+  const pair = `and(from_id.eq.${user.id},to_id.eq.${id}),and(from_id.eq.${id},to_id.eq.${user.id})`;
+  const remove = async () => { check(await db.from('friendships').delete().or(pair)); await draw(); };
+  const draw = async () => {
+    const f = check(await db.from('friendships').select('from_id,accepted').or(pair).maybeSingle());
+    if (!f) box.replaceChildren(btn('➕ إضافة صديق', '', async () => {
+      const { error } = await db.from('friendships').insert({ to_id: id });
+      if (error && error.code !== '23505') throw error;
+      await draw();
+    }));
+    else if (f.accepted) box.replaceChildren(btn('✅ أصدقاء', 'alt', async () => {
+      if (confirm('تلغي الصداقة؟')) await remove();
+    }));
+    else if (f.from_id === user.id) box.replaceChildren(btn('⏳ إلغاء طلب الصداقة', 'alt', remove));
+    else box.replaceChildren(
+      btn('قبول طلب الصداقة', '', async () => {
+        check(await db.from('friendships').update({ accepted: true }).eq('from_id', id).eq('to_id', user.id));
+        await draw();
+      }),
+      btn('رفض', 'alt', remove));
+  };
+  draw().catch(e => say('خطأ: ' + e.message));
+  return box;
+}
+
 async function openPage(id) {
   if (!id) return setTab(tab);
   say('');
@@ -736,6 +764,7 @@ async function openPage(id) {
       if (!$('profile').hidden) await loadProfile();
     }));
     else card.append(
+      friendButton(id),
       btn('مراسلة', '', () => openChat(id, who.name)),
       btn('حظر', 'link bad', () => block(id)));
     card.append(
@@ -818,9 +847,15 @@ async function openStory(st, name) {
       : btn('إبلاغ', 'alt', () => report({ story_id: st.id })),
     btn('إغلاق', '', async () => close()));
   if (st.user_id === user.id) {
+    const views = check(await db.from('story_views').select('viewer_id,profiles!story_views_viewer_id_fkey(name)').eq('story_id', st.id));
+    const names = el('div', 'text', views.map(r => r.profiles ? r.profiles.name : 'مستخدم').join('، ') || 'ماكو مشاهدين بعد');
+    names.hidden = true;
+    const count = btn('👁 المشاهدين: ' + views.length, 'alt', async () => { names.hidden = !names.hidden; });
     const who = reactions.map(r => REACTIONS[r.kind][0] + ' ' + (r.profiles ? r.profiles.name : 'مستخدم'));
-    img.after(el('div', 'text', who.length ? who.join('، ') : 'ماكو تفاعل بعد'));
+    img.after(count, names, el('div', 'text', who.length ? who.join('، ') : 'ماكو تفاعل بعد'));
   } else {
+    // مرة وحدة لكل شخص: التكرار ترفضه قاعدة البيانات
+    db.from('story_views').insert({ story_id: st.id }).then(() => {});
     const own = reactions.find(r => r.user_id === user.id);
     img.after(picker(own ? own.kind : null, async kind => {
       if (own) check(await db.from('story_reactions').delete().eq('story_id', st.id).eq('user_id', user.id));
@@ -858,7 +893,13 @@ async function showInbox() {
       const list = check(await db.from('profiles').select('id,name').or(`name.ilike.%${q}%,username.ilike.%${q}%`).neq('id', user.id).limit(10));
       found.textContent = '';
       if (!list.length) found.append(el('p', 'meta', 'ما لگيت أحد'));
-      for (const p of list) found.append(btn(p.name, 'alt', () => openChat(p.id, p.name)));
+      for (const p of list) {
+        const row = el('div', 'row');
+        const who = btn(p.name, 'alt', () => openChat(p.id, p.name));
+        who.style.flex = '1';
+        row.append(who, friendButton(p.id));
+        found.append(row);
+      }
     });
   };
   page.append(form);
