@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-9kZWI69AyM0/wpk2ZBrWcfdVfqqS7HcrLtCqyYFXY0U='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-IYQBn4JrFfK05AmAhVpxwaf5YN687WzQXSQRdU4nUrQ='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#242526">
@@ -74,6 +74,10 @@ label{display:block;font-size:13px;margin-bottom:4px}
 .picker{display:flex;justify-content:space-around;background:#3a3b3c;border-radius:28px;padding:4px;margin:6px 0}
 .picker button{width:46px;height:46px;padding:0;margin:0;background:none;border-radius:50%;font-size:28px}
 .picker button.on{background:#0f766e}
+.text .tag{display:inline;width:auto;margin:0;padding:0;border:0;background:none;color:#2dd4bf;font:inherit;font-weight:700}
+.comment.reply{margin-inline-start:28px}
+.suggest{display:flex;flex-wrap:wrap;gap:6px}
+.suggest button{width:auto}
 audio{display:block;width:240px;max-width:100%;margin:4px 0}
 [hidden]{display:none!important}
 #splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#1e1b4b;color:#fff;animation:sp-out .5s 2.7s ease-in forwards}
@@ -280,16 +284,18 @@ async function block(id) {
 }
 
 function editInPlace(node, value, max, save) {
+  const holder = el('div');
   const form = el('form');
   const input = el('textarea'); input.value = value; input.maxLength = max; input.rows = 3; input.setAttribute('aria-label', 'تعديل');
   const ok = el('button', '', 'حفظ التعديل');
-  const cancel = btn('إلغاء', 'alt', async () => form.replaceWith(node));
+  const cancel = btn('إلغاء', 'alt', async () => holder.replaceWith(node));
   form.append(input, ok, cancel);
+  holder.append(form, tagger(input));
   form.onsubmit = e => {
     e.preventDefault();
     busy(ok, async () => { await save(input.value.trim()); await loadPosts(); });
   };
-  node.replaceWith(form);
+  node.replaceWith(holder);
   input.focus();
 }
 
@@ -365,6 +371,90 @@ const icons = list => [...new Set(list.map(r => REACTIONS[r.kind || 'like'][0]))
 
 const open = new Set();
 
+async function findUser(name) {
+  const rows = check(await db.from('profiles').select('id,username').ilike('username', name.replace(/[\\_]/g, '\\$&')).limit(20));
+  const found = rows.find(r => r.username.toLowerCase() === name.toLowerCase());
+  if (!found) throw new Error('ماكو مستخدم بهذا الاسم');
+  return found.id;
+}
+
+function rich(value) {
+  const p = el('p', 'text');
+  const re = /(^|\s)@([^\s@,()%]{1,50})/g;
+  let last = 0, m;
+  while ((m = re.exec(value || ''))) {
+    const name = m[2].replace(/[.!?؟،؛:]+$/, '');
+    if (!name) continue;
+    const at = m.index + m[1].length;
+    p.append(value.slice(last, at), btn('@' + name, 'tag', async () => openPage(await findUser(name))));
+    last = at + name.length + 1;
+  }
+  p.append((value || '').slice(last));
+  return p;
+}
+
+function tagger(input) {
+  const list = el('div', 'suggest');
+  let turn = 0;
+  const current = () => input.value.slice(0, input.selectionStart).match(/(^|\s)@([^\s@,()%]*)$/);
+  const update = async () => {
+    const mine = ++turn;
+    const m = current();
+    if (!m) return list.replaceChildren();
+    const like = m[2].replace(/[\\_*]/g, '\\$&') + '%';
+    const find = col => db.from('profiles').select('name,username').not('username', 'is', null).ilike(col, like).limit(5);
+    const [a, b] = await Promise.all([find('username'), find('name')]);
+    if (mine !== turn) return;
+    const rows = new Map([...(a.data || []), ...(b.data || [])].map(r => [r.username, r]));
+    list.replaceChildren(...[...rows.values()].slice(0, 5).map(r => btn(r.name + ' @' + r.username, 'alt', async () => {
+      const now = current();
+      if (!now) return;
+      const end = input.selectionStart;
+      const start = end - now[2].length - 1;
+      input.setRangeText('@' + r.username + ' ', start, end, 'end');
+      list.replaceChildren();
+      input.focus();
+    })));
+    if (!rows.size) list.replaceChildren(el('span', 'meta', 'ماكو أحد بهذا اليوزر'));
+  };
+  input.addEventListener('input', update);
+  const add = btn('@ تاك', 'link', async () => {
+    const before = input.value.slice(0, input.selectionStart);
+    input.setRangeText(before && !/\s$/.test(before) ? ' @' : '@', input.selectionStart, input.selectionEnd, 'end');
+    input.focus();
+    await update();
+  });
+  const box = el('div');
+  box.append(add, list);
+  return box;
+}
+
+function commentForm(postId, parent, prefill) {
+  const wrap = el('div');
+  const input = el('input');
+  input.placeholder = parent ? 'اكتب رد' : 'اكتب تعليق'; input.maxLength = 500; input.required = true;
+  input.setAttribute('aria-label', parent ? 'رد' : 'تعليق');
+  input.value = prefill || '';
+  const form = el('form');
+  const send = el('button', 'alt', 'إرسال');
+  form.append(input, send);
+  const row = extra => Object.assign({ post_id: postId }, parent ? { parent_id: parent } : {}, extra);
+  form.onsubmit = e => {
+    e.preventDefault();
+    const content = input.value.trim();
+    if (!content) return;
+    busy(send, async () => {
+      check(await db.from('comments').insert(row({ content })));
+      await loadPosts();
+    });
+  };
+  wrap.append(form, tagger(input), voiceButton(form, async path => {
+    check(await db.from('comments').insert(row({ content: '', audio_path: path })));
+    await loadPosts();
+  }));
+  return wrap;
+}
+
 function postCard(p) {
   const card = el('article', 'card');
   const head = header(p.profiles, p.created_at, p.user_id);
@@ -376,7 +466,7 @@ function postCard(p) {
   head.append(dots);
   card.append(head, more);
   if (p.location) card.append(el('div', 'meta', 'الموقع: ' + p.location));
-  const body = el('p', 'text', p.content);
+  const body = rich(p.content);
   if (p.content) card.append(body);
   if (p.image_url) {
     const img = el('img', 'photo'); img.src = p.image_url; img.alt = 'صورة المنشور';
@@ -437,13 +527,28 @@ function postCard(p) {
     }));
   }
 
-  for (const c of p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-    const item = el('div', 'comment');
-    const said = el('p', 'text', c.content);
+  const sorted = p.comments.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const ids = new Set(sorted.map(c => c.id));
+  const threads = new Map();
+  for (const c of sorted) if (!c.parent_id || !ids.has(c.parent_id)) threads.set(c.id, el('div'));
+  for (const c of sorted) {
+    const root = threads.has(c.id) ? c.id : c.parent_id;
+    const thread = threads.get(root) || box;
+    const item = el('div', root === c.id ? 'comment' : 'comment reply');
+    const said = rich(c.content);
     item.append(btn(c.profiles ? c.profiles.name : 'مستخدم', 'name', () => openPage(c.user_id)));
     if (c.content) item.append(said);
     if (c.audio_path) item.append(player(c.audio_path));
     const actions = el('div', 'row');
+    actions.append(btn('رد', 'link', async () => {
+      const at = thread.querySelector(':scope > .answer');
+      if (at) at.remove();
+      const handle = c.user_id !== user.id && c.profiles && c.profiles.username ? '@' + c.profiles.username + ' ' : '';
+      const answer = commentForm(p.id, root, handle);
+      answer.className = 'answer comment reply';
+      thread.append(answer);
+      answer.querySelector('input').focus();
+    }));
     if (c.user_id === user.id && c.content) {
       actions.append(btn('تعديل', 'link', async () => editInPlace(said, c.content, 500, async text => {
         if (!text) throw new Error('التعليق فارغ');
@@ -465,27 +570,9 @@ function postCard(p) {
       );
     }
     item.append(actions);
-    box.append(item);
+    thread.append(item);
   }
-  const input = el('input');
-  input.placeholder = 'اكتب تعليق'; input.maxLength = 500; input.required = true;
-  input.setAttribute('aria-label', 'تعليق');
-  const form = el('form');
-  const send = el('button', 'alt', 'إرسال');
-  form.append(input, send);
-  form.onsubmit = e => {
-    e.preventDefault();
-    const content = input.value.trim();
-    if (!content) return;
-    busy(send, async () => {
-      check(await db.from('comments').insert({ post_id: p.id, content }));
-      await loadPosts();
-    });
-  };
-  box.append(form, voiceButton(form, async path => {
-    check(await db.from('comments').insert({ post_id: p.id, content: '', audio_path: path }));
-    await loadPosts();
-  }));
+  box.append(...threads.values(), commentForm(p.id));
   if (p.likes.length) card.append(el('div', 'meta', icons(p.likes) + ' ' + p.likes.length));
   card.append(choices, bar, box);
   return card;
@@ -498,8 +585,9 @@ async function loadPosts() {
   const at = tab;
   const gid = group;
   const one = single;
+  const run = parent => {
   let query = db.from('posts')
-    .select('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id,kind),comments(id,content,audio_path,created_at,user_id,profiles!comments_user_id_fkey(name))');
+    .select(('id,content,location,image_url,video_url,created_at,user_id,profiles!posts_user_id_fkey(name,avatar_url),likes(user_id,kind),comments(id,parent_id,content,audio_path,created_at,user_id,profiles!comments_user_id_fkey(name,username))').replace('parent_id,', parent));
   if (one) query = query.eq('id', one);
   else if (gid) query = query.eq('group_id', gid);
   else {
@@ -507,7 +595,10 @@ async function loadPosts() {
     if (who) query = query.eq('user_id', who);
     else if (at === 'reels') query = query.not('video_url', 'is', null);
   }
-  const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
+  return query.order('created_at', { ascending: false }).limit(50);
+  };
+  let { data, error } = await run('parent_id,');
+  if (error && /parent_id/.test(error.message)) ({ data, error } = await run(''));
   if (who !== viewing || at !== tab || gid !== group || one !== single) return;
   if (error) return say('ما تحملت المنشورات: ' + error.message);
   const feed = $('feed');
@@ -907,10 +998,7 @@ async function followLink() {
     if (ok(post)) await openPost(post);
     else if (ok(u)) await openPage(u);
     else if (u) {
-      const rows = check(await db.from('profiles').select('id,username').ilike('username', u.replace(/[\\_]/g, '\\$&')).limit(20));
-      const found = rows.find(r => r.username.toLowerCase() === u.toLowerCase());
-      if (!found) throw new Error('ماكو مستخدم بهذا الاسم');
-      await openPage(found.id);
+      await openPage(await findUser(u));
     }
     else await openGroup(g);
   } catch (e) { say('الرابط ما اشتغل: ' + e.message); }
@@ -952,6 +1040,8 @@ $('signup').onclick = () => {
     if (!data.session) say('انعمل الحساب. أكد الإيميل وبعدين سجل دخول.');
   });
 };
+
+$('content').after(tagger($('content')));
 
 $('composer').onsubmit = e => {
   e.preventDefault();
