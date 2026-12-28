@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-TSJtfL4ilfksFxG3KW8p6+S3nvG2iIzODeIrE9VuABA='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-7AFcIvatvFVpu25/hhcXgAiEagQF9Q0nQatbu9oDoqY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#db4437">
@@ -138,6 +138,9 @@ button.name{color:#262626}
 @keyframes sp-pop{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:none}}
 @keyframes sp-out{to{opacity:0;transform:scale(1.2);visibility:hidden}}
 @media (prefers-reduced-motion:reduce){#splash div,#splash i{animation:none;opacity:1}#splash{animation:sp-out .1s 1.5s forwards}}
+/* سحب للتحديث بدون إعادة تحميل التطبيق */
+html,body{overscroll-behavior-y:contain}
+#ptr{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:6;background:#fff;color:#db4437;border-radius:20px;padding:8px 16px;font-weight:700;box-shadow:0 2px 8px #0005;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -204,6 +207,7 @@ button.name{color:#262626}
     <nav id="nav"><button type="button" id="t-home" class="ico" aria-label="الرئيسية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg></button><button type="button" id="t-reels" class="ico alt" aria-label="ريلز"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M10 12l5 3-5 3z"/></svg></button><button type="button" id="me" class="ico alt" aria-label="حسابي"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button><button type="button" id="more" class="ico alt" aria-label="القائمة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></nav>
   </section>
 </main>
+<div id="ptr" role="status" hidden></div>
 <div id="viewer" role="dialog" aria-modal="true" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -1309,6 +1313,50 @@ $('install').onclick = () => busy($('install'), installApp);
 $('install2').onclick = () => busy($('install2'), installApp);
 $('bell').onclick = () => busy($('bell'), showNotes);
 $('logout').onclick = () => db.auth.signOut();
+
+// تحديث الصفحة المفتوحة حالياً فقط
+async function reloadView() {
+  if (!$('profile').hidden) return;
+  if (viewing) return openPage(viewing);
+  if (group) return openGroup(group);
+  if (tab === 'groups') return setTab('groups');
+  if (tab === 'chat') {
+    if (timer) return;
+    return $('t-chat').className === 'ico' ? setTab('chat') : showNotes();
+  }
+  if (tab === 'menu') return;
+  if (tab === 'home') await loadStories();
+  await loadPosts();
+}
+
+let pullStart = null, pull = 0, pulling = false;
+const stopPull = () => { pullStart = null; pull = 0; if (!pulling) $('ptr').hidden = true; };
+addEventListener('touchstart', e => {
+  stopPull();
+  if (!user || pulling || e.touches.length !== 1 || scrollY > 0 || !$('viewer').hidden || e.target.closest('textarea,input,.sheet')) return;
+  pullStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+addEventListener('touchmove', e => {
+  if (!pullStart) return;
+  const dx = e.touches[0].clientX - pullStart.x, dy = e.touches[0].clientY - pullStart.y;
+  if (!pull && Math.abs(dx) > Math.max(dy, 10)) return stopPull();
+  pull = scrollY > 0 ? 0 : Math.max(0, dy);
+  $('ptr').hidden = pull < 30;
+  $('ptr').textContent = pull > 110 ? '↻ اترك للتحديث' : '↓ اسحب للتحديث';
+}, { passive: true });
+addEventListener('touchcancel', stopPull);
+addEventListener('touchend', async () => {
+  const go = pull > 110;
+  pullStart = null; pull = 0;
+  if (!go) return stopPull();
+  pulling = true;
+  $('ptr').textContent = 'جاري التحديث...';
+  say('');
+  try { await reloadView(); }
+  catch (e) { say('خطأ: ' + e.message); }
+  pulling = false;
+  $('ptr').hidden = true;
+});
 
 let shown;
 db.auth.onAuthStateChange((event, session) => {
