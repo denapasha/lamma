@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-OuOV1/kVlyHHyKPIJJNvvgQ52biLjSNCyruFJ2mwPqk='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-jWtLVXHmlyemQvNU7CdJb/r97gfvs7DFWAN3ShsDuZA='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -238,6 +238,7 @@ async function show(session) {
   const { error } = await db.from('profiles')
     .upsert({ id: user.id, name }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) return say('خطأ بالملف الشخصي: ' + error.message);
+  await loadFounders();
   await setTab('home');
   checkNotes();
   await followLink();
@@ -272,7 +273,25 @@ function shield(rank) {
   return box;
 }
 
+// شارة المؤسس: تتحدد من جدول founders بقاعدة البيانات فقط
+let founders = new Set();
+async function loadFounders() {
+  const { data } = await db.from('founders').select('user_id');
+  founders = new Set((data || []).map(f => f.user_id));
+}
+
+function founderBadge() {
+  const wing = 'M20 9C14 3 7 2 1 3c2 2 4 3 6 3-2 1-4 1-5 1 2 2 4 3 7 3-2 1-3 2-4 2 3 2 6 2 8 1-1 2-2 2-3 3 4 1 8 0 10-3z';
+  const box = el('span', 'badge-rank');
+  box.innerHTML = `<svg class="rank" viewBox="0 0 64 32" aria-hidden="true"><path fill="#ffe58a" stroke="#d99a0b" stroke-width=".8" d="${wing}"/><path fill="#ffe58a" stroke="#d99a0b" stroke-width=".8" transform="matrix(-1 0 0 1 64 0)" d="${wing}"/><path fill="#ffe58a" d="M32 1l13 4v11c0 8-6 12-13 15-7-3-13-7-13-15V5z"/><path fill="#9f1239" d="M32 4l10 3v9c0 6-4 9-10 12-6-3-10-6-10-12V7z"/><path fill="#ffe58a" d="M25 19l-1-10 5 4 3-6 3 6 5-4-1 10zM25 20.5h14V23H25z"/></svg>`;
+  box.title = 'مؤسس التطبيق';
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', box.title);
+  return box;
+}
+
 function crown(node, id) {
+  if (founders.has(id)) node.append(founderBadge());
   const rank = ranks.get(id);
   if (rank) node.append(shield(rank));
   return node;
@@ -761,6 +780,7 @@ async function openPage(id) {
     else cover = el('div', 'cover-img');
     await loadRanks();
     card.append(cover, av, crown(el('h2', '', who.name), id));
+    if (founders.has(id)) card.append(el('div', 'meta', '👑 مؤسس التطبيق'));
     if (ranks.has(id)) card.append(el('div', 'meta', 'المتصدر رقم ' + ranks.get(id) + ' بالمنشورات'));
     if (who.username) card.append(el('div', 'meta', '@' + who.username));
     card.append(el('p', 'text', who.bio || ''));
@@ -944,7 +964,10 @@ async function openChat(other, name) {
   form.append(input, send);
   const title = el('h2');
   const flame = el('span');
-  title.append(btn(name + ' ‹', 'name', () => openPage(other)), flame);
+  const link = btn(name, 'name', () => openPage(other));
+  if (founders.has(other)) link.append(founderBadge());
+  link.append(' ‹');
+  title.append(link, flame);
   const voice = voiceButton(form, async path => {
     check(await db.from('messages').insert({ receiver_id: other, content: '', audio_path: path }));
     await refresh();
