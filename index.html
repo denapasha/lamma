@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-Ybl9eXrNM0JbvrDFLgrQanng01tQ70M0Q7N6L41wK74='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-OuOV1/kVlyHHyKPIJJNvvgQ52biLjSNCyruFJ2mwPqk='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -869,12 +869,36 @@ async function loadStreaks() {
   return new Map((data || []).map(r => [r.other, '🔥 ' + r.days + (r.today ? '' : ' ⏳')]));
 }
 
+// deleting a chat only hides it for the person who deleted it
+async function loadClears() {
+  const { data, error } = await db.from('chat_clears').select('other_id,cleared_at');
+  return new Map(error ? [] : data.map(c => [c.other_id, c.cleared_at]));
+}
+
+function choose(title, options) {
+  const sheet = el('div', 'sheet');
+  const card = el('div', 'card');
+  card.append(el('h2', '', title), ...options.map(([text, job]) => btn(text, 'alt', async () => { sheet.remove(); await job(); })),
+    btn('إلغاء', 'link', async () => sheet.remove()));
+  sheet.append(card);
+  document.body.append(sheet);
+}
+
+const notReady = 'ما انحذفت. تأكد إنك شغّلت كود SQL الجديد.';
+
+async function loadHidden() {
+  const { data, error } = await db.from('hidden_messages').select('message_id').limit(1000);
+  return new Set(error ? [] : data.map(h => h.message_id));
+}
+
 async function showInbox() {
   const at = () => tab === 'chat' && !viewing && !timer;
   const rows = check(await db.from('messages')
-    .select('content,audio_path,sender_id,receiver_id,sender:profiles!messages_sender_id_fkey(name),receiver:profiles!messages_receiver_id_fkey(name)')
+    .select('id,content,audio_path,created_at,sender_id,receiver_id,sender:profiles!messages_sender_id_fkey(name),receiver:profiles!messages_receiver_id_fkey(name)')
     .order('created_at', { ascending: false }).limit(200));
   const fire = await loadStreaks();
+  const clears = await loadClears();
+  const gone = await loadHidden();
   if (!at()) return;
   const page = $('page');
   page.textContent = '';
@@ -899,7 +923,8 @@ async function showInbox() {
   for (const m of rows) {
     const mine = m.sender_id === user.id;
     const other = mine ? m.receiver_id : m.sender_id;
-    if (seen.has(other)) continue;
+    if (seen.has(other) || gone.has(m.id)) continue;
+    if (clears.has(other) && Date.parse(m.created_at) <= Date.parse(clears.get(other))) continue;
     seen.add(other);
     const person = mine ? m.receiver : m.sender;
     const name = person ? person.name : 'مستخدم';
@@ -926,15 +951,34 @@ async function openChat(other, name) {
   });
   form.append(voice);
   const made = new Map();
-  page.append(btn('رجوع للرسائل', 'alt', () => setTab('chat')), title, list, form);
+  page.append(btn('رجوع للرسائل', 'alt', () => setTab('chat')), title,
+    btn('🗑 حذف المحادثة', 'link bad', async () => choose('حذف المحادثة', [
+      ['حذف لدي', async () => {
+        const { error } = await db.rpc('clear_chat', { other });
+        if (error) return say(notReady);
+        await setTab('chat');
+      }],
+      ['حذف لدى الجميع', async () => {
+        if (!confirm('تنمسح الرسائل من عندك ومن عند الطرف الثاني، وينمسح الستريك. متأكد؟')) return;
+        const { data, error } = await db.rpc('delete_chat_all', { other });
+        if (error) return say(notReady);
+        for (const path of data || []) await removeVoice(path);
+        await db.rpc('clear_chat', { other });
+        await setTab('chat');
+      }]
+    ])), list, form);
+  const cleared = (await loadClears()).get(other) || '1970-01-01T00:00:00Z';
   let last = '';
   let mine;
   const refresh = async () => {
-    const { data, error } = await db.from('messages').select('id,content,audio_path,sender_id,created_at')
+    let { data, error } = await db.from('messages').select('id,content,audio_path,sender_id,created_at')
       .or(`and(sender_id.eq.${user.id},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${user.id})`)
+      .gt('created_at', cleared)
       .order('created_at', { ascending: false }).limit(100);
+    const gone = await loadHidden();
     if (timer !== mine) return;
     if (error) return say(error.message);
+    data = data.filter(m => !gone.has(m.id));
     const key = data.map(m => m.id).join();
     if (key === last) return;
     last = key;
@@ -945,11 +989,19 @@ async function openChat(other, name) {
       const b = el('div', own ? 'bubble mine' : 'bubble');
       b.append(m.audio_path ? player(m.audio_path) : el('div', 'text', m.content),
         el('div', 'meta', new Date(m.created_at).toLocaleTimeString('ar-IQ')),
-        own ? btn('حذف', 'link bad', async () => {
-              check(await db.from('messages').delete().eq('id', m.id));
-              await removeVoice(m.audio_path); await refresh();
-            })
-            : btn('إبلاغ', 'link bad', () => report({ message_id: m.id })));
+        btn('حذف', 'link bad', async () => {
+          const options = [['حذف لدي', async () => {
+            const { error } = await db.from('hidden_messages').insert({ message_id: m.id });
+            if (error) return say(notReady);
+            last = ''; await refresh();
+          }]];
+          if (own) options.push(['حذف لدى الجميع', async () => {
+            check(await db.from('messages').delete().eq('id', m.id));
+            await removeVoice(m.audio_path); await refresh();
+          }]);
+          choose('حذف الرسالة', options);
+        }));
+      if (!own) b.append(btn('إبلاغ', 'link bad', () => report({ message_id: m.id })));
       made.set(m.id, b);
       return b;
     });
