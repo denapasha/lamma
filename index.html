@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-VB0R+FBtRZsz4UHhA0OXmzK9GzkUiu+Xbdyp2dqyYw0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net 'sha256-rQG4yfW8866r+9sptf7rUnahQXp0C2ESzN1XEBTYAW0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; worker-src 'self'; img-src 'self' https://pcgocgymkzfhxwkhiity.supabase.co data:; media-src https://pcgocgymkzfhxwkhiity.supabase.co; connect-src https://pcgocgymkzfhxwkhiity.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#000000">
@@ -1323,10 +1323,15 @@ $('auth').onsubmit = e => {
   });
 };
 
+// التسجيل بإيميلات الشركات المعروفة بس (قاعدة البيانات تمنع غيرها هم)
+const okEmail = email => /@(gmail\.com|outlook\.com|hotmail\.com|live\.com|yahoo\.com|icloud\.com)$/i.test(email);
+const badEmail = 'استخدم إيميل Gmail أو Outlook أو Hotmail أو Live أو Yahoo أو iCloud';
+
 $('signup').onclick = () => {
   if (!$('auth').reportValidity()) return;
   const name = $('name').value.trim();
   if (!name) return say('اكتب اسمك أول');
+  if (!okEmail($('email').value.trim())) return say(badEmail);
   if ($('password').value.length < 8) return say('كلمة السر لازم 8 أحرف على الأقل');
   busy($('signup'), async () => {
     const { data, error } = await db.auth.signUp({
@@ -1397,7 +1402,10 @@ $('account').onsubmit = e => {
     check(await db.from('private_info').upsert({ user_id: user.id, phone: phone || null }));
     const change = {};
     const email = $('aemail').value.trim();
-    if (email && email !== user.email) change.email = email;
+    if (email && email !== user.email) {
+      if (!okEmail(email)) throw new Error(badEmail);
+      change.email = email;
+    }
     if ($('apass').value) change.password = $('apass').value;
     if (Object.keys(change).length) user = check(await db.auth.updateUser(change)).user;
     $('apass').value = '';
